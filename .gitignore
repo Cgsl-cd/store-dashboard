@@ -1,0 +1,5 @@
+# 本地说明文档与系统文件，不跟随部署（避免公网可访问）
+工作台配置.md
+.DS_Store
+Thumbs.db
+node_modules/

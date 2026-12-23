@@ -1,0 +1,19 @@
+{
+  "name": "门店营销工作台",
+  "short_name": "营销台",
+  "description": "餐饮门店营销与美团点评/抖音代运营个人工作台",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ebe3d9",
+  "theme_color": "#f5f0e8",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

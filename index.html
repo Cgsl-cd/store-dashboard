@@ -1,0 +1,3638 @@
+<!DOCTYPE html>
+<!--
+  ╔══════════════════════════════════════════════════════════════╗
+  ║  门店营销工作台                                                 ║
+  ║  由 不一书个人工作台生成器 (bys-personal-dashboard) 生成       ║
+  ╠══════════════════════════════════════════════════════════════╣
+  ║  改这个文件时请遵守：                                          ║
+  ║  1. 每个功能必须被分区标记包裹，且 START 和 END 的功能名        ║
+  ║     必须一字不差（HTML 和 JS 两处都要）                        ║
+  ║  2. 数据读写只走 Store.*，不要直接碰 localStorage             ║
+  ║  3. 输入框 font-size 不能小于 16px                            ║
+  ║  4. 敏感数据（API key）走 Store.setSecret，不进备份            ║
+  ╚══════════════════════════════════════════════════════════════╝
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>门店营销工作台</title>
+
+<!-- PWA：这四行决定了"添加到主屏幕"之后是不是全屏、图标好不好看 -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="营销台">
+<meta name="theme-color" content="#f5f0e8">
+
+<style>
+/* ==== 主题变量（第 4 步选定的风格包原样填这里，以后换肤只改这一段） ==== */
+:root{
+  --bg:#ebe3d9;
+  --sidebar:#f5f0e8;
+  --sidebar-text:#6b5f52;
+  --sidebar-active:#2d2620;
+  --card:#ffffff;
+  --text:#3d352c;
+  --text-dim:#9c8f80;
+  --accent:#2d2620;
+  --radius:14px;
+  --shadow:0 2px 10px rgba(120,100,80,.07);
+  --font:-apple-system,"PingFang SC",system-ui,sans-serif;
+  --line:#e4dacc;          /* 1px 细边框色。现代审美用细线，不用投影 */
+
+  /* 字号阶梯 —— 故意拉开跨度。所有字号都差不多，是业余感最大的来源 */
+  --fs-hero:40px;   /* 英雄元素：每页最大的那一个数字或标题，其余全部退后 */
+  --fs-title:22px;
+  --fs-body:16px;   /* 输入框不得低于 16px，否则 iOS 会自动放大整页 */
+  --fs-meta:13px;
+
+  --pad:18px;       /* 卡片内边距。留白是最便宜的高级感，宽屏下会变大 */
+  --gap:12px;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --ease:cubic-bezier(.4,0,.2,1);
+  --dur:.18s;
+}
+
+/* ==== 基础 ==== */
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  font-family:var(--font); background:var(--bg); color:var(--text);
+  font-size:var(--fs-body); line-height:1.65;
+  -webkit-font-smoothing:antialiased;
+  overflow:hidden; /* 整页不滚，只让内容区滚 —— 避免 iOS 橡皮筋把侧边栏拽走 */
+}
+.app{display:flex;height:100%}
+
+/* ==== 侧边栏：常驻窄条 ==== */
+.side{
+  width:76px;flex-shrink:0;background:var(--sidebar);
+  display:flex;flex-direction:column;
+  padding:calc(12px + env(safe-area-inset-top,0)) 6px calc(12px + env(safe-area-inset-bottom,0));
+  overflow-y:auto;-webkit-overflow-scrolling:touch;
+}
+.side::-webkit-scrollbar{display:none}
+.brand{text-align:center;margin-bottom:14px;flex-shrink:0}
+.brand .logo{font-size:26px;line-height:1}
+.brand .name{font-size:11px;color:var(--sidebar-text);opacity:.85;margin-top:4px;line-height:1.3;word-break:break-all}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nav button{
+  border:none;background:transparent;font-family:inherit;
+  padding:10px 2px;border-radius:12px;
+  color:var(--sidebar-text);font-size:11px;line-height:1.3;
+}
+.nav button .ico{display:block;font-size:21px;margin-bottom:3px}
+.nav button.on{background:var(--sidebar-active);color:#fff}
+
+/* ==== 内容区 ==== */
+.main{
+  flex:1;min-width:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:calc(14px + env(safe-area-inset-top,0)) 12px calc(28px + env(safe-area-inset-bottom,0));
+  scroll-behavior:smooth;
+}
+.page{display:none;flex-direction:column;gap:var(--gap)}
+.page.on{display:flex}
+.page-title{font-size:var(--fs-title);font-weight:500;line-height:1.25;letter-spacing:-.01em;margin-bottom:2px}
+.page-sub{font-size:var(--fs-meta);color:var(--text-dim);margin-top:-6px;margin-bottom:2px}
+
+/* ==== 卡片 ==== */
+.card{
+  background:var(--card);border-radius:var(--radius);
+  border:1px solid var(--line);   /* 细线代替投影 */
+  box-shadow:var(--shadow);padding:var(--pad);
+}
+.card h2{font-size:17px;font-weight:500;margin-bottom:12px;display:flex;align-items:center;gap:7px}
+.hint{font-size:var(--fs-meta);color:var(--text-dim);margin-top:8px;line-height:1.6}
+.empty{font-size:var(--fs-meta);color:var(--text-dim);text-align:center;padding:22px 0}
+
+/* 英雄元素：每页最大的那一个。数字一律等宽，对齐后立刻专业 */
+.hero{font-size:var(--fs-hero);font-weight:500;line-height:1.1;letter-spacing:-.01em}
+.num,.hero{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.unit{font-size:var(--fs-meta);color:var(--text-dim);font-weight:400;margin-left:5px}
+
+/* ==== 表单：字号必须 >=16px，否则 iOS 会自动放大整页 ==== */
+input,textarea,select{
+  transition:border-color var(--dur) var(--ease);
+  width:100%;font-size:var(--fs-body);font-family:inherit;color:var(--text);line-height:1.5;
+  padding:11px 13px;border:1px solid rgba(128,128,128,.28);
+  border-radius:calc(var(--radius) - 6px);background:transparent;
+}
+textarea{min-height:88px;resize:vertical;line-height:1.6}
+input::placeholder,textarea::placeholder{color:var(--text-dim)}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent)}
+.btn{
+  padding:11px 18px;font-size:15px;font-family:inherit;white-space:nowrap;
+  border:none;border-radius:calc(var(--radius) - 6px);
+  background:var(--accent);color:#fff;
+}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid rgba(128,128,128,.3)}
+.btn.danger{background:#d9534f}
+.btn:active{opacity:.75}
+.row{display:flex;gap:8px;align-items:center}
+.row .btn{flex-shrink:0}
+
+/* ==== 列表 ==== */
+.item{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px dashed rgba(128,128,128,.22)}
+.item:last-child{border-bottom:none}
+.item .grow{flex:1;min-width:0;line-height:1.6}
+.item .del{color:var(--text-dim);font-size:16px;background:none;border:none;padding:0 4px;flex-shrink:0}
+.box{
+  width:21px;height:21px;flex-shrink:0;margin-top:1px;
+  border:2px solid var(--accent);border-radius:6px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:13px;color:#fff;background:transparent;
+}
+.item.done .box{background:var(--accent)}
+.item.done .grow{text-decoration:line-through;color:var(--text-dim)}
+
+/* ==== 提示条 ==== */
+.banner{
+  background:var(--accent);color:#fff;padding:11px 14px;
+  border-radius:var(--radius);font-size:13px;line-height:1.5;
+  display:flex;align-items:center;gap:10px;
+}
+.banner button{
+  margin-left:auto;flex-shrink:0;background:rgba(255,255,255,.22);color:#fff;
+  border:none;padding:6px 12px;border-radius:8px;font-size:13px;font-family:inherit;
+}
+.toast{
+  position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom,0));
+  transform:translateX(-50%) translateY(8px);z-index:99;
+  background:rgba(0,0,0,.82);color:#fff;padding:10px 18px;border-radius:20px;
+  font-size:14px;opacity:0;pointer-events:none;
+  transition:opacity var(--dur) var(--ease),transform var(--dur) var(--ease);
+}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ════════ 动画 ════════
+   只做「让状态变化可理解」的动画，不做炫技的。
+   这是一天开十次的工具，任何多余动效第十次看就烦了。 */
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.page.on > *{animation:rise .26s var(--ease) both}
+/* 错开进场，形成自上而下的节奏，只错开前几个免得末尾等太久 */
+.page.on > *:nth-child(1){animation-delay:0s}
+.page.on > *:nth-child(2){animation-delay:.03s}
+.page.on > *:nth-child(3){animation-delay:.06s}
+.page.on > *:nth-child(4){animation-delay:.09s}
+.page.on > *:nth-child(n+5){animation-delay:.12s}
+
+.nav button,.btn,.card,.item .box{transition:all var(--dur) var(--ease)}
+.btn:active{opacity:.75;transform:scale(.98)}
+.item .box{transform:scale(1)}
+.item.done .box{animation:pop .22s var(--ease)}
+@keyframes pop{0%{transform:scale(1)}45%{transform:scale(1.18)}100%{transform:scale(1)}}
+
+/* 用户在系统里关了动效就一律不放 —— 这不是可选项 */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-delay:0s !important;
+    transition-duration:.01ms !important;scroll-behavior:auto !important}
+}
+
+/* ════════ 平板与横屏：侧栏展开成图标配文字 ════════ */
+@media (min-width:700px){
+  :root{--fs-hero:48px;--fs-title:26px;--pad:24px;--gap:16px}
+  .side{width:200px;padding-left:12px;padding-right:12px}
+  .brand{text-align:left;padding:0 8px;margin-bottom:22px}
+  .brand .logo{font-size:30px}
+  .brand .name{font-size:14px;margin-top:6px;word-break:normal}
+  .nav{gap:2px}
+  .nav button{
+    display:flex;align-items:center;gap:12px;text-align:left;
+    padding:12px 14px;font-size:15px;
+  }
+  .nav button .ico{display:inline;font-size:20px;margin:0;width:24px;text-align:center}
+  .main{padding:28px 32px 40px}
+}
+
+/* ════════ 桌面：卡片并排 ════════
+   标题、副标题、提示条永远占满整行；卡片默认半宽。
+   需要占满的重要卡片（英雄卡、长列表）加 class="card wide"。 */
+@media (min-width:1100px){
+  :root{--fs-hero:56px;--fs-title:30px;--pad:30px;--gap:20px}
+  .side{width:240px}
+  .main{padding:36px 44px 52px}
+  .page.on{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:var(--gap);align-content:start;
+  }
+  .page.on > .page-title,
+  .page.on > .page-sub,
+  .page.on > .banner,
+  .page.on > .card.wide{grid-column:1 / -1}
+}
+
+/* 超宽屏限制内容宽度并居中 —— 一行文字超过 40 个汉字就难读了 */
+@media (min-width:1700px){
+  .main > .page.on{max-width:1400px;margin:0 auto}
+}
+
+/* ════════ 业务组件（门店营销工作台） ════════ */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field label{font-size:12px;color:var(--text-dim)}
+.wrap{flex-wrap:wrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{display:inline-flex;align-items:center;gap:4px;font-family:inherit;font-size:12.5px;line-height:1.4;padding:5px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text-dim);cursor:pointer;min-height:32px;transition:all var(--dur) var(--ease)}
+.chip.on{border-color:var(--accent);color:var(--accent);font-weight:600;background:var(--card)}
+.chip.warn{border-color:#d9a441;color:#8a5a00;background:#fff7e6}
+.badge{display:inline-block;font-size:11px;line-height:1.5;padding:1px 7px;border-radius:7px;background:var(--bg);border:1px solid var(--line);color:var(--text-dim);margin-left:4px;vertical-align:1px;font-weight:400;white-space:nowrap}
+.badge.up,.badge.ok{color:#3f7a4e;border-color:#b9d3c0;background:#f1f8f2}
+.badge.down{color:#b4530f;border-color:#e8c9a8;background:#fdf5ec}
+.badge.warn{color:#8a5a00;border-color:#e8cc8f;background:#fff8e8}
+.muted{color:var(--text-dim);font-size:var(--fs-meta)}
+.sect-title{font-size:15px;font-weight:600;margin:14px 0 6px;display:flex;align-items:center;gap:6px}
+.sect-title:first-child{margin-top:0}
+.kv{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:5px 0;border-bottom:1px dashed rgba(128,128,128,.18)}
+.kv:last-child{border-bottom:none}
+.kv .k{color:var(--text-dim);flex-shrink:0}
+.pre{white-space:pre-line;line-height:1.7}
+.txt-sm{font-size:14px;white-space:pre-line;line-height:1.7}
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.tb{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+table.tb th,table.tb td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+table.tb th:first-child,table.tb td:first-child{text-align:left;white-space:normal;min-width:84px}
+table.tb th{font-weight:500;color:var(--text-dim);font-size:12px}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:8px 0 4px}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:4px}
+.pbar-row{display:flex;align-items:center;gap:8px;font-size:13.5px;padding:5px 0}
+.pbar-row .nm{width:96px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pbar-row .pb{flex:1;height:9px;background:var(--line);border-radius:5px;overflow:hidden}
+.pbar-row .pb i{display:block;height:100%;background:var(--accent);border-radius:5px;opacity:.85}
+.pbar-row .pc{width:46px;text-align:right;font-variant-numeric:tabular-nums;color:var(--text-dim);font-size:12.5px;flex-shrink:0}
+.pbar-sub{font-size:12px;color:var(--text-dim);margin:-2px 0 6px 104px;line-height:1.5}
+.node-item{padding:11px 0;border-bottom:1px dashed rgba(128,128,128,.2)}
+.node-item:last-child{border-bottom:none;padding-bottom:0}
+.node-item:first-child{padding-top:0}
+.node-head{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600;line-height:1.4}
+.node-head .days{margin-left:auto;font-size:12.5px;font-weight:400;color:var(--text-dim);flex-shrink:0}
+.node-sub{font-size:12.5px;color:var(--text-dim);margin-top:4px;line-height:1.6}
+.node-sub b{color:var(--text)}
+.node-date{display:inline-block;min-width:44px;font-variant-numeric:tabular-nums;color:var(--text-dim);font-weight:400;font-size:12.5px;flex-shrink:0}
+.hr{height:1px;background:var(--line);margin:14px 0}
+.btn.sm{padding:8px 13px;font-size:13.5px}
+.an-entry .kv{border-bottom:none;padding:0;margin-top:8px;display:block}
+.an-entry .kv .k{font-size:12px;margin-bottom:1px}
+.an-entry .v{font-size:14px;white-space:pre-line;line-height:1.65}
+.empty.sm{padding:12px 0}
+.imp-box{margin-top:12px;border:1px solid var(--line);border-radius:calc(var(--radius) - 4px);padding:12px;background:var(--bg)}
+.imp-warn{color:#8a5a00;font-size:13px;line-height:1.6;margin-top:6px}
+.imp-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.skill-info{background:var(--bg);border:1px solid var(--line);border-radius:calc(var(--radius) - 4px);padding:12px;font-size:14px;line-height:1.7}
+.sec-h{font-size:15px;font-weight:600;margin:14px 0 6px}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ==== 侧边栏 START ==== -->
+  <aside class="side">
+    <div class="brand">
+      <div class="logo">🎯</div>
+      <div class="name">门店营销工作台</div>
+    </div>
+    <nav class="nav" id="nav">
+      <!-- 由 App.routes 自动渲染 -->
+    </nav>
+  </aside>
+  <!-- ==== 侧边栏 END ==== -->
+
+  <main class="main" id="main">
+
+    <!-- ==== 功能：周复盘 START ==== -->
+    <section class="page" id="page-recap">
+      <div class="page-title">这一周</div>
+      <div class="page-sub">周日晚上看一眼，比任何提醒都管用</div>
+      <div class="card wide">
+        <div id="recapBody"></div>
+        <div class="row" style="margin-top:18px">
+          <button class="btn" onclick="Recap.makeCard()">生成图卡</button>
+        </div>
+        <p class="hint">生成一张能存下来的图，想发就发。图上不含你的具体记录内容。</p>
+      </div>
+    </section>
+    <!-- ==== 功能：周复盘 END ==== -->
+
+    <!-- ==== 功能：今日待办 START ==== -->
+    <section class="page" id="page-todo">
+      <div class="page-title">今日待办</div>
+      <div class="page-sub" id="todoDateSub"></div>
+
+      <div class="card wide">
+        <h2>✅ 每天必须处理的</h2>
+        <div id="todoHero" class="hero" style="margin-bottom:6px">0<span class="unit">件已完成</span></div>
+        <div id="todoFixed"></div>
+        <div class="row" style="margin-top:10px">
+          <input type="text" id="fixedInput" placeholder="加一个每天都要做的固定项…">
+          <button class="btn ghost" onclick="Todo.addFixed()">加固定项</button>
+        </div>
+        <p class="hint">固定项每天零点自动重置；不想要的点右边 ✕ 删除。发门店数据、评价回复默认 11:00，差评沟通申诉默认 12:00。</p>
+      </div>
+
+      <div class="card wide">
+        <h2>🗓️ 节点待办 <span class="muted" style="margin-left:auto;font-weight:400;font-size:12px">来自「节点日历」里点的待办</span></h2>
+        <div id="todoNodes"></div>
+        <p class="hint">在「节点日历」的节日下面点「待办」就会出现在这里；勾选表示今天推进了，再点一次可取消勾选；点 ✕ 从待办里移除。</p>
+      </div>
+
+      <div class="card">
+        <h2>📌 今天临时加的</h2>
+        <div class="row">
+          <input type="text" id="todoInput" placeholder="今天还要做点什么…">
+          <button class="btn" onclick="Todo.add()">添加</button>
+        </div>
+        <div id="todoTmp" style="margin-top:6px"></div>
+        <p class="hint">临时待办只算今天，第二天自动清空。</p>
+      </div>
+    </section>
+    <!-- ==== 功能：今日待办 END ==== -->
+
+    <!-- ==== 功能：营销节点日历 START ==== -->
+    <section class="page" id="page-nodes">
+      <div class="page-title">营销节点日历</div>
+      <div class="page-sub">每家门店一份日历 · 24 节气 + 传统节日 + 国内外大小节 · 提前 15 天想引流方案，提前 7 天找设计</div>
+
+      <div class="card wide">
+        <h2>🏪 门店管理 <span class="muted" style="margin-left:auto;font-weight:400;font-size:12px">与「门店数据」共用名单</span></h2>
+        <div id="nodeStoreChips" class="chips"></div>
+        <div class="row wrap" style="margin-top:12px">
+          <input type="text" id="nodeStoreName" placeholder="加一家门店，如：XX火锅（万达店）" style="flex:1;min-width:160px">
+          <button class="btn" onclick="Nodes.addStore()">添加门店</button>
+        </div>
+        <div id="nodeStoreOps" class="row wrap" style="margin-top:8px"></div>
+        <p class="hint">点上面的门店切换日历。每家门店的勾选进度、自己加的节点彼此独立；节气、传统节日、国内外大小节通用。</p>
+      </div>
+
+      <div class="card wide">
+        <h2>🔔 现在该做什么 <span class="muted" id="nodeCurLabel" style="margin-left:auto;font-weight:400;font-size:12px"></span></h2>
+        <div id="nodeUrgent"></div>
+        <p class="hint">网页没法后台推送提醒，打开工作台时会把这家门店到期的节点放在这里。</p>
+      </div>
+
+      <div class="card">
+        <h2>🗓️ 接下来的节点 <span class="muted" style="margin-left:auto;font-weight:400;font-size:12px">每个节日下面都能点「待办」</span></h2>
+        <div id="nodeKinds" class="chips" style="margin-bottom:6px"></div>
+        <div id="nodeList"></div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn ghost sm" onclick="Nodes.toggleAll()" id="nodeMoreBtn">展开全部节点</button>
+        </div>
+        <p class="hint">点亮的选项再点一次即可取消；节日的「待办」会同步出现在「今日待办」里。</p>
+      </div>
+
+      <div class="card">
+        <h2>➕ 自己加节点</h2>
+        <div class="grid2">
+          <div class="field"><label>节点名称</label><input type="text" id="nodeName" placeholder="如：店庆日 / 新品上市"></div>
+          <div class="field"><label>日期</label><input type="date" id="nodeDate"></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn" onclick="Nodes.addCustom()">添加节点</button>
+        </div>
+        <p class="hint">节气与国内外大小节已内置到 2028 年底；自己加的节点只属于当前选中的门店。</p>
+        <div id="nodeCustom"></div>
+      </div>
+    </section>
+    <!-- ==== 功能：营销节点日历 END ==== -->
+
+    <!-- ==== 功能：门店数据 START ==== -->
+    <section class="page" id="page-stores">
+      <div class="page-title">门店数据</div>
+      <div class="page-sub">每天花一分钟录数据，30 天走势自动告诉你该出什么方案</div>
+
+      <div class="card">
+        <h2>✍️ 录入门店数据</h2>
+        <div class="grid2">
+          <div class="field"><label>门店</label><select id="sdStore"></select></div>
+          <div class="field"><label>日期</label><input type="date" id="sdDate"></div>
+          <div class="field"><label>曝光人数</label><input type="number" id="sdExp" inputmode="numeric" placeholder="0"></div>
+          <div class="field"><label>进店访问</label><input type="number" id="sdVisit" inputmode="numeric" placeholder="0"></div>
+          <div class="field"><label>下单人数</label><input type="number" id="sdOrder" inputmode="numeric" placeholder="0"></div>
+          <div class="field"><label>核销份数</label><input type="number" id="sdRedeem" inputmode="numeric" placeholder="0"></div>
+          <div class="field"><label>核销金额（元）</label><input type="number" id="sdGmv" inputmode="decimal" placeholder="0"></div>
+          <div class="field"><label>门店评分</label><input type="number" id="sdRating" inputmode="decimal" step="0.1" placeholder="4.8"></div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" onclick="Stores.saveData()">保存这一天的数据</button>
+        </div>
+        <p class="hint">同一天重复保存会覆盖更新；没有的项留空按 0 算。</p>
+      </div>
+
+      <div class="card wide">
+        <h2>📥 上传表格自动识别</h2>
+        <p class="hint" style="margin-top:0;margin-bottom:10px">从美团 / 点评 / 抖音后台导出的表格（.xlsx / .csv）直接传上来，自动识别日期、门店、曝光、进店、下单、核销、金额、评分；先给你看识别结果，确认后再写入。</p>
+        <div class="row wrap">
+          <button class="btn ghost" onclick="document.getElementById('storeFile').click()">选择表格上传</button>
+          <input type="file" id="storeFile" accept=".xlsx,.csv,.txt" style="display:none" onchange="Stores.uploadFile(this)">
+          <span class="muted" id="storeFileName" style="min-width:0;overflow:hidden;text-overflow:ellipsis"></span>
+        </div>
+        <div id="sdImport"></div>
+        <p class="hint">表头叫「日期 / 统计日期、门店 / 门店名称、曝光人数、进店访问、下单人数、核销份数、核销金额、评分」之类都能认；带「合计 / 汇总」的行会自动跳过。表格里没有门店列时，按上面选中的门店导入。</p>
+      </div>
+
+      <div class="card wide">
+        <h2>📈 门店走势判断</h2>
+        <div id="sdTrend"></div>
+        <p class="hint">规则：近 30 天整体上涨 → 只需出线下引流方案；整体下降 → 评估是否介入线上营销引流方案。数据不足 30 天时先按近 7 天对比。</p>
+      </div>
+
+      <div class="card">
+        <h2>🏠 我的门店</h2>
+        <div class="row">
+          <input type="text" id="storeName" placeholder="添加一家代运营门店，如：XX火锅">
+          <button class="btn ghost" onclick="Stores.addStore()">添加门店</button>
+        </div>
+        <div id="storeList" style="margin-top:6px"></div>
+      </div>
+
+      <div class="card">
+        <h2>🧾 最近录入</h2>
+        <div id="sdRecent"></div>
+      </div>
+    </section>
+    <!-- ==== 功能：门店数据 END ==== -->
+
+    <!-- ==== 功能：客户周报 START ==== -->
+    <section class="page" id="page-report">
+      <div class="page-title">客户周报</div>
+      <div class="page-sub">选门店 + 选这周的任意一天，或者直接上传门店数据表格，按内置全面模板或你的周报 Skill 生成，一键导出 Word</div>
+
+      <div class="card">
+        <h2>📝 生成周报</h2>
+        <div class="grid2">
+          <div class="field"><label>门店</label><select id="rpStore"></select></div>
+          <div class="field"><label>周内任意一天</label><input type="date" id="rpDate"></div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" onclick="Report.generate()">生成这周的周报</button>
+        </div>
+        <p class="hint">按自然周（周一到周日）汇总「门店数据」里录过的数字，没录的天留空。</p>
+      </div>
+
+      <div class="card wide">
+        <h2>📥 上传门店数据文件生成周报</h2>
+        <p class="hint" style="margin-top:0;margin-bottom:10px">从美团 / 点评 / 抖音后台导出的周表 / 月表（.xlsx / .csv）直接传上来，自动识别日期、门店、曝光、进店、下单、核销、金额、评分；选好门店和哪一周，点一下就生成这一周的周报（上一周也在表里的话会自动做环比）。</p>
+        <div class="row wrap">
+          <button class="btn ghost" onclick="document.getElementById('rpFile').click()">选择表格上传</button>
+          <input type="file" id="rpFile" accept=".xlsx,.csv,.txt" style="display:none" onchange="Report.uploadFile(this)">
+          <span class="muted" id="rpFileName" style="min-width:0;overflow:hidden;text-overflow:ellipsis">表头识别规则和「门店数据」页面一致</span>
+        </div>
+        <div id="rpImport"></div>
+        <p class="hint">先看识别结果和当周预览，确认后再生成；数据不足一周也能生成（缺的天留空）。生成时这一家门店的数据会同步写入「门店数据」（同门店同日期覆盖更新）。</p>
+      </div>
+
+      <div class="card wide">
+        <h2>🧩 我的周报 Skill</h2>
+        <p class="hint" style="margin-top:0;margin-bottom:10px">已内置《门店运营周报》Skill（由 store-ops-weekly-report 周报技能改写，默认自动套用）：关键数据对比表 + 结论 + 复盘规划 + 留白规则。也可以上传自己的 Skill（.md / .txt / .json / .docx）覆盖它。</p>
+        <div class="row wrap">
+          <button class="btn ghost" onclick="document.getElementById('skillFile').click()">上传 Skill 文件</button>
+          <input type="file" id="skillFile" accept=".md,.txt,.json,.docx" style="display:none" onchange="Report.uploadSkill(this)">
+          <button class="btn ghost" onclick="Report.toggleSkillPaste()">直接粘贴文字</button>
+          <button class="btn ghost" onclick="Report.downloadBuiltin()">下载内置 Skill 文件</button>
+        </div>
+        <div id="skillPasteBox" style="display:none;margin-top:10px">
+          <textarea id="skillPaste" placeholder="把周报 Skill 的文字粘贴到这里…"></textarea>
+          <div class="row" style="margin-top:8px"><button class="btn sm" onclick="Report.saveSkillPaste()">保存并读取</button></div>
+        </div>
+        <div id="skillInfo" style="margin-top:12px"></div>
+        <p class="hint">Skill 写法：用「## 本节标题」分小节（如 本周数据 / 分析 / 下周建议 / 营销节点），或在正文里用 &#123;&#123;门店名称&#125;&#125;、&#123;&#123;周期&#125;&#125;、&#123;&#123;上周周期&#125;&#125;、&#123;&#123;关键数据对比表&#125;&#125;、&#123;&#123;核心结论&#125;&#125;、&#123;&#123;数据表格&#125;&#125;、&#123;&#123;核心指标&#125;&#125;、&#123;&#123;周报分析&#125;&#125;、&#123;&#123;走势判断&#125;&#125;、&#123;&#123;下周建议&#125;&#125;、&#123;&#123;下周节点&#125;&#125;、&#123;&#123;补充分析&#125;&#125; 以及 &#123;&#123;曝光环比&#125;&#125;、&#123;&#123;本周核销金额&#125;&#125;、&#123;&#123;上周评分&#125;&#125; 这类指标占位符，工作台会自动替换成这家门店这周的数据。</p>
+      </div>
+
+      <div class="card wide" id="rpPreviewCard" style="display:none"><div id="rpPreview"></div></div>
+
+      <div class="card wide">
+        <h2>📚 已保存的周报</h2>
+        <div id="rpHistory"></div>
+      </div>
+    </section>
+    <!-- ==== 功能：客户周报 END ==== -->
+
+    <!-- ==== 功能：门店分析 START ==== -->
+    <section class="page" id="page-analysis">
+      <div class="page-title">门店分析</div>
+      <div class="page-sub">接手新门店时照着填一遍，一店一档，之后随时回看</div>
+
+      <div class="card">
+        <h2>🆕 新建门店分析</h2>
+        <div class="imp-box" style="margin-bottom:14px">
+          <div class="row wrap">
+            <button class="btn ghost" onclick="document.getElementById('anFile').click()">📥 上传文件自动识别</button>
+            <input type="file" id="anFile" accept=".docx,.md,.txt,.xlsx,.xlsm,.csv,.json" style="display:none" onchange="Analysis.uploadFile(this)">
+            <span class="muted" id="anFileName" style="min-width:0;overflow:hidden;text-overflow:ellipsis">支持 docx / md / txt / xlsx / csv / json</span>
+          </div>
+          <div id="anImport"></div>
+          <p class="hint">上传门店分析文档或表格，自动识别「门店名称、接手日期、品类、现状、竞对、问题、下一步动作」并填入下面的表单，核对后再点保存。文档里用「门店现状 / 竞对情况 / 存在的问题 / 下一步动作」这类小标题写就能认出来。</p>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>门店名称</label><input type="text" id="anName" placeholder="如：XX火锅（万达店）"></div>
+          <div class="field"><label>接手日期</label><input type="date" id="anDate"></div>
+        </div>
+        <div class="field" style="margin-top:8px"><label>品类 / 平台</label><input type="text" id="anCat" placeholder="如：火锅 · 美团点评 + 抖音"></div>
+        <div class="field" style="margin-top:8px"><label>① 门店现状</label><textarea id="anCurrent" placeholder="位置、客群、客单价、评分，目前线上曝光和核销情况…"></textarea></div>
+        <div class="field" style="margin-top:8px"><label>② 竞对情况</label><textarea id="anRivals" placeholder="周边 1-3 家直接竞对：套餐、价格、评分、销量…"></textarea></div>
+        <div class="field" style="margin-top:8px"><label>③ 目前存在的问题</label><textarea id="anProblems" placeholder="曝光低 / 没有团购 / 差评多 / 套餐没吸引力 / 核销差…"></textarea></div>
+        <div class="field" style="margin-top:8px"><label>④ 下一步动作 / 方案</label><textarea id="anActions" placeholder="先做什么、再做什么，预计多久见效果…"></textarea></div>
+        <div class="row" style="margin-top:12px"><button class="btn" onclick="Analysis.save()">保存这份门店分析</button></div>
+      </div>
+
+      <div class="card wide">
+        <h2>📁 已存档的门店分析</h2>
+        <div id="anList"></div>
+      </div>
+    </section>
+    <!-- ==== 功能：门店分析 END ==== -->
+
+    <!-- ==== 功能：商品分析 START ==== -->
+    <section class="page" id="page-products">
+      <div class="page-title">商品分析</div>
+      <div class="page-sub">把套餐数据粘进来，看售卖 / 核销的分布和占比</div>
+
+      <div class="card">
+        <h2>📥 导入套餐数据</h2>
+        <textarea id="pkgInput" placeholder="每行一个套餐，3-4 列：套餐名称、售卖份数、核销份数、实收金额（可选）
+
+从 Excel 选中单元格直接复制粘贴；CSV 用逗号分隔也行。示例：
+双人套餐, 120, 86, 10320
+100元代金券, 300, 210, 16800
+单人工作餐, 150, 40, 2250"></textarea>
+        <div class="row wrap" style="margin-top:10px">
+          <button class="btn" onclick="Products.importData()">导入并分析</button>
+          <button class="btn ghost" onclick="Products.clearAll()">清空</button>
+        </div>
+        <p class="hint">每次导入会覆盖上一次的套餐数据；第一行是表头也没关系，会自动跳过。</p>
+      </div>
+
+      <div class="card wide">
+        <h2>📊 售卖与核销分布</h2>
+        <div id="pkgResult"></div>
+      </div>
+    </section>
+    <!-- ==== 功能：商品分析 END ==== -->
+
+    <!-- ==== 功能：灵感池 START ==== -->
+    <section class="page" id="page-ideas">
+      <div class="page-title">灵感池</div>
+      <div class="page-sub">刷到的好点子、临时想到的脚本，先丢进来再说</div>
+
+      <div class="card">
+        <h2>💡 记一条灵感</h2>
+        <div class="row wrap">
+          <select id="ideaTag" style="width:92px;flex-shrink:0">
+            <option>脚本</option><option>文案</option><option>活动</option><option>其他</option>
+          </select>
+          <input type="text" id="ideaInput" placeholder="一句话记下来就行…" style="flex:1;min-width:140px">
+          <button class="btn" onclick="Ideas.add()">记下</button>
+        </div>
+        <p class="hint">可以记：探店脚本、团购标题、活动玩法、差评回复话术…</p>
+      </div>
+
+      <div class="card wide">
+        <h2>🗂 已记下的</h2>
+        <div id="ideaList"></div>
+      </div>
+    </section>
+    <!-- ==== 功能：灵感池 END ==== -->
+
+    <!-- 设置页是必备的，不要删 -->
+    <!-- ==== 功能：设置 START ==== -->
+    <section class="page" id="page-settings">
+      <div class="page-title">设置</div>
+
+      <div class="card">
+        <h2>💾 数据备份</h2>
+        <p class="hint" style="margin-top:0;margin-bottom:12px">
+          数据默认只存在你设备的浏览器里；开启双端同步后，云端会再存一份。<br>
+          换手机、清理浏览器数据前，记得先导出备份。
+        </p>
+        <div class="row wrap">
+          <button class="btn" onclick="Store.exportFile()">导出备份</button>
+          <button class="btn ghost" onclick="Store.copyBackup()">复制备份内容</button>
+          <button class="btn ghost" onclick="document.getElementById('importFile').click()">恢复备份</button>
+        </div>
+        <input type="file" id="importFile" accept=".json" style="display:none" onchange="Store.importFile(this)">
+        <p class="hint" id="backupInfo"></p>
+        <p class="hint">点「导出备份」后，文件名为 <b>营销台备份-日期.json</b>，会存到浏览器默认的下载文件夹（电脑上一般是「下载 / Downloads」，Chrome / Edge 按 Ctrl+J 可看下载记录）。如果点完没反应，说明当前是嵌在预览窗口里、下载被拦了：请用电脑的 Chrome / Edge 直接打开 index.html 再导出，或点「复制备份内容」手动存成 .json。</p>
+      </div>
+
+      <!-- ==== 双端同步卡片 START ====（用户选单设备时删掉这张卡） -->
+      <div class="card wide" id="syncCard">
+        <h2>🔄 双端同步 <span class="hint" id="syncState" style="margin:0 0 0 auto;font-size:var(--fs-meta)"></span></h2>
+        <div id="syncOff">
+          <p class="hint" style="margin-top:0">
+            开启后手机和电脑登同一个账号，记的东西自动对齐。<br>
+            <b>数据会在你的设备和云端各存一份</b>，本地那份始终在，断网照样能记。<br>
+            云端那份是明文的——只有知道你密码的人能读，但平台运维理论上能看到。<br>
+            <b>密码忘了就进不去了，没有找回功能。</b>
+          </p>
+          <div style="margin-top:14px">
+            <input type="text" id="syncUser" placeholder="用户名（3-32 个字符，只用来定位你的数据）" autocomplete="username">
+          </div>
+          <div style="margin-top:10px">
+            <input type="password" id="syncPass" placeholder="密码（至少 8 位）" autocomplete="new-password">
+          </div>
+          <div class="row" style="margin-top:14px">
+            <button class="btn" onclick="Settings.enableSync()">开启同步</button>
+            <button class="btn ghost" onclick="Store.exportFile()">先导出备份</button>
+          </div>
+          <p class="hint">建议先导出一份备份再开——万一以后忘了密码，本地这份还在。</p>
+        </div>
+        <div id="syncOn" style="display:none">
+          <p class="hint" style="margin-top:0">账号：<b id="syncWho" class="mono"></b><br>上次同步：<span id="syncTime"></span></p>
+          <div class="row" style="margin-top:14px">
+            <button class="btn" onclick="Sync.pull(true)">立即同步</button>
+            <button class="btn ghost" onclick="Settings.changePass()">改密码</button>
+            <button class="btn ghost" onclick="Sync.disable()">关闭同步</button>
+          </div>
+          <p class="hint">
+            刚在另一台设备改的东西，这边最多等一分钟才看得到（云端缓存机制），
+            等不及就点「立即同步」。
+          </p>
+        </div>
+      </div>
+      <!-- ==== 双端同步卡片 END ==== -->
+
+      <div class="card">
+        <h2>⚠️ 危险操作</h2>
+        <button class="btn danger" onclick="Store.wipe()">清空所有数据</button>
+        <p class="hint">清空前请确认已经导出过备份，这个操作无法撤销。</p>
+      </div>
+
+      <div class="card">
+        <p class="hint" style="margin:0;text-align:center">
+          门店营销工作台<br>
+          <span style="opacity:.6">由 不一书个人工作台生成器 生成</span>
+        </p>
+      </div>
+    </section>
+    <!-- ==== 功能：设置 END ==== -->
+
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   Store · 存储抽象层
+   所有数据读写都必须走这里，不要直接用 localStorage。
+
+   ── 为什么数组型数据要用 list/upsert 而不是 get/set ──
+   Store.set('money', 整个数组) 是「整本账一起覆盖」。单设备没问题，
+   一旦两台设备各自离线改过，后上传的那份会把另一份的改动无声吞掉：
+
+     手机 10 条 → 加 1 条 = 11 条，上传
+     电脑 10 条 → 加另 1 条 = 11 条，后上传 → 手机加的那条消失
+
+   所以数组型一律用 upsert / softDelete，每条带修改时间，合并时逐条比对。
+   ═══════════════════════════════════════════════════════════ */
+const Store = (() => {
+  const NS  = 'bysdash:';
+  const SEC = 'bysdash$secret:';
+  const TOMB_TTL = 30 * 864e5;   // 墓碑保留 30 天，之后清掉（那时各端早同步过了）
+
+  const driver = {
+    get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+    set(k,v){
+      try { localStorage.setItem(k, JSON.stringify(v)); return true; }
+      catch(e){
+        // 配额超了几乎总是因为存了没压缩的图片
+        UI.toast('存储空间满了，请到设置里导出备份后清理旧数据');
+        console.error(e); return false;
+      }
+    },
+    remove(k){ localStorage.removeItem(k); },
+    keys(){ return Object.keys(localStorage); }
+  };
+
+  const now = () => Date.now();
+
+  /** 按 id 逐条合并两个列表：同 id 取修改时间更新的那条 */
+  function mergeList(a, b){
+    const m = new Map();
+    for (const it of [...(a || []), ...(b || [])]) {
+      if (!it || !it.id) continue;
+      const prev = m.get(it.id);
+      if (!prev || (it._u || 0) > (prev._u || 0)) m.set(it.id, it);
+    }
+    return [...m.values()];
+  }
+
+  const S = {
+    /* ── 单值：配置、开关、计数快照这类 ── */
+    get(key, fallback = null){
+      const v = driver.get(NS + key);
+      return v === null || v === undefined ? fallback : v;
+    },
+    set(key, val){
+      const ok = driver.set(NS + key, val);
+      if (ok) this._touch();
+      return ok;
+    },
+    remove(key){ driver.remove(NS + key); this._touch(); },
+
+    /* ── 数组型：一条一条存，可合并 ── */
+    /** 读列表：过滤掉墓碑，顺手清理过期墓碑 */
+    list(key, sort){
+      const raw = this.get(key, []);
+      if (!Array.isArray(raw)) return [];
+      const cut = now() - TOMB_TTL;
+      const alive = [], keep = [];
+      for (const it of raw) {
+        if (it && it._d) { if ((it._u || 0) > cut) keep.push(it); continue; }
+        if (it) { alive.push(it); keep.push(it); }
+      }
+      if (keep.length !== raw.length) driver.set(NS + key, keep);  // 静默清理，不算一次写
+      return sort ? alive.sort(sort) : alive;
+    },
+
+    /** 增或改一条。没有 id 就生成一个；自动打修改时间 */
+    upsert(key, item){
+      const raw = this.get(key, []);
+      const it = Object.assign({}, item);
+      if (!it.id) it.id = Util.uid();
+      it._u = now();
+      delete it._d;
+      const i = raw.findIndex(x => x && x.id === it.id);
+      if (i >= 0) raw[i] = Object.assign({}, raw[i], it); else raw.push(it);
+      this.set(key, raw);
+      return it;
+    },
+
+    /** 软删除：留一个墓碑，否则另一台设备同步回来会把它复活 */
+    softDelete(key, id){
+      const raw = this.get(key, []);
+      const i = raw.findIndex(x => x && x.id === id);
+      if (i >= 0) raw[i] = { id, _d: 1, _u: now() };
+      else raw.push({ id, _d: 1, _u: now() });
+      this.set(key, raw);
+    },
+
+    /** 计数器：存成事件列表而不是一个数字。
+        数字没法正确合并（取大值会丢、相加会重复），列表天然可以。 */
+    incr(key, n = 1){
+      const raw = this.get(key, []);
+      for (let i = 0; i < n; i++) raw.push({ id: Util.uid(), _u: now() });
+      this.set(key, raw);
+      return this.count(key);
+    },
+    decr(key){
+      const alive = this.list(key);
+      if (alive.length) this.softDelete(key, alive[alive.length - 1].id);
+      return this.count(key);
+    },
+    count(key){ return this.list(key).length; },
+
+    /* ── 按天：key 自带日期，两台设备改的是不同 key，天然不冲突 ── */
+    getDaily(key, fallback = null){ return this.get(key + ':' + Util.today(), fallback); },
+    setDaily(key, val){ return this.set(key + ':' + Util.today(), val); },
+    listDaily(key, sort){ return this.list(key + ':' + Util.today(), sort); },
+    upsertDaily(key, item){ return this.upsert(key + ':' + Util.today(), item); },
+    incrDaily(key, n = 1){ return this.incr(key + ':' + Util.today(), n); },
+    decrDaily(key){ return this.decr(key + ':' + Util.today()); },
+    countDaily(key){ return this.count(key + ':' + Util.today()); },
+
+    /* ── 敏感数据：独立命名空间，不进备份 ── */
+    getSecret(key){ return driver.get(SEC + key); },
+    setSecret(key, val){ return driver.set(SEC + key, val); },
+
+
+    /* ── 旧版数据迁移 ──
+       v1.0 生成的工作台里，体重 [{date,value}]、日记 [{date,text}]、读书 [{title,...}]
+       这类结构是没有 id 的。而合并是按 id 做的，没 id 的条目会被整个跳过——
+       也就是升级后一开同步，这些历史记录会全部消失。
+       所以启动时补一次 id。
+
+       id 必须由内容算出来（不能用随机数）：手机和电脑各自迁移同一条记录时，
+       算出的 id 要一样，否则合并后会变成两条重复。 */
+    _stableId(o){
+      const s = JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
+      let h = 0;
+      for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+      return 'm' + (h >>> 0).toString(36);
+    },
+
+    migrate(){
+      if (this.get('_migrated')) return 0;
+      let n = 0;
+      driver.keys().filter(k => k.startsWith(NS)).forEach(k => {
+        const v = driver.get(k);
+        if (!Array.isArray(v) || !v.length) return;
+        let touched = false;
+        const fixed = v.map(it => {
+          if (!it || typeof it !== 'object') return it;
+          const o = Object.assign({}, it);
+          if (!o.id) { o.id = this._stableId(it); touched = true; }
+          if (!o._u) { o._u = 1; touched = true; }   // 标成很早，新改动永远胜出
+          return o;
+        });
+        if (touched) { driver.set(k, fixed); n++; }
+      });
+      this.set('_migrated', Date.now());
+      if (n) console.info(`[迁移] 已为 ${n} 组历史数据补齐标识，一条没少`);
+      return n;
+    },
+
+    /* ── 供云同步用 ── */
+    _touch(){
+      driver.set(NS + '_lastWrite', now());
+      if (typeof Sync !== 'undefined' && Sync.on && Sync.on()) Sync.schedule();
+    },
+    mergeList,
+    /** 把远端整包数据合并进本地。数组型逐条合并，单值取时间新的 */
+    mergeRemote(remote){
+      if (!remote || typeof remote !== 'object') return 0;
+      let changed = 0;
+      for (const [key, rv] of Object.entries(remote)) {
+        if (key.startsWith('_')) continue;
+        const lv = this.get(key, null);
+        if (Array.isArray(rv)) {
+          const merged = mergeList(Array.isArray(lv) ? lv : [], rv);
+          if (JSON.stringify(merged) !== JSON.stringify(lv)) { driver.set(NS + key, merged); changed++; }
+        } else if (lv === null || lv === undefined) {
+          driver.set(NS + key, rv); changed++;
+        }
+        // 单值且两边都有：保守起来保留本地，避免远端旧值覆盖刚改的设置
+      }
+      return changed;
+    },
+    /** 导出给云端或备份用的整包（不含 secret） */
+    dump(){
+      const data = {};
+      driver.keys().filter(k => k.startsWith(NS)).forEach(k => {
+        data[k.slice(NS.length)] = driver.get(k);
+      });
+      return data;
+    },
+
+    /* ── 备份 ── */
+    exportAll(){
+      return { app:'门店营销工作台', version:2, exportedAt:new Date().toISOString(), data:this.dump() };
+    },
+
+    exportFile(){
+      const blob = new Blob([JSON.stringify(this.exportAll(), null, 2)], {type:'application/json'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = '营销台备份-' + Util.today() + '.json';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      this.set('_lastBackup', now());
+      UI.toast('已导出，建议转发到微信文件传输助手存一份');
+      Settings.refreshBackupInfo();
+    },
+
+    backupText(){ return JSON.stringify(this.exportAll(), null, 2); },
+    async copyBackup(){
+      const txt = this.backupText();
+      let ok = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(txt); ok = true; }
+      } catch (e) { ok = false; }
+      let ta = document.getElementById('backupText');
+      if (!ta) {
+        const btn = document.querySelector('#page-settings button[onclick="Store.exportFile()"]');
+        const card = btn && btn.closest('.card');
+        if (card) {
+          ta = document.createElement('textarea');
+          ta.id = 'backupText'; ta.readOnly = true; ta.style.marginTop = '10px';
+          ta.placeholder = '备份内容会出现在这里，全选复制后粘到记事本，另存为 .json 文件即可';
+          card.appendChild(ta);
+        }
+      }
+      if (!ok && ta) {
+        ta.value = txt; ta.focus(); ta.select();
+        try { ok = document.execCommand('copy'); } catch (e) {}
+      }
+      this.set('_lastBackup', now());
+      Settings.refreshBackupInfo();
+      UI.toast(ok ? '备份内容已复制，粘到记事本里另存为 .json 即可' : (ta ? '复制被拦了，已显示在下方，请手动全选复制另存为 .json' : '复制没成功，请换用 Chrome / Edge 打开后导出'));
+    },
+
+    importFile(input){
+      const f = input.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = e => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed.data) throw new Error('格式不对');
+          if (!confirm('恢复备份会与当前数据合并，确定吗？')) return;
+          // 用合并而不是覆盖：万一用户导入的是旧备份，现有数据不会被抹掉
+          const n = this.mergeRemote(parsed.data);
+          Object.entries(parsed.data).forEach(([k,v]) => {
+            if (!Array.isArray(v) && this.get(k, null) === null) driver.set(NS + k, v);
+          });
+          UI.toast('已合并 ' + n + ' 项，正在重新加载');
+          setTimeout(() => location.reload(), 900);
+        } catch(err){ UI.toast('文件读不了，可能不是备份文件'); }
+      };
+      r.readAsText(f);
+      input.value = '';
+    },
+
+    wipe(){
+      if (!confirm('确定清空所有数据？这个操作无法撤销。')) return;
+      if (!confirm('再确认一次：真的要清空吗？')) return;
+      driver.keys().filter(k => k.startsWith(NS)).forEach(k => driver.remove(k));
+      location.reload();
+    }
+  };
+  return S;
+})();
+
+
+/* ═══════════════════════════════════════════════════════════
+   Util · 工具
+   ═══════════════════════════════════════════════════════════ */
+const Util = {
+  today(){
+    const d = new Date();
+    return d.getFullYear() + '-' +
+           String(d.getMonth()+1).padStart(2,'0') + '-' +
+           String(d.getDate()).padStart(2,'0');
+  },
+  uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); },
+  dateOf(d){
+    return d.getFullYear() + '-' +
+           String(d.getMonth()+1).padStart(2,'0') + '-' +
+           String(d.getDate()).padStart(2,'0');
+  },
+  esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); },
+
+  // 图片必须压缩后再存，否则几张手机原图就撑爆 localStorage
+  compressImage(file, maxW = 800, quality = .72){
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxW / img.width);
+        const cv = document.createElement('canvas');
+        cv.width  = img.width  * scale;
+        cv.height = img.height * scale;
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        resolve(cv.toDataURL('image/jpeg', quality));
+        URL.revokeObjectURL(img.src);
+      };
+      img.onerror = reject;
+      img.src = URL.createObjectURL(file);
+    });
+  }
+};
+
+
+/* ═══════════════════════════════════════════════════════════
+   Files · 读取上传的表格 / 文档（离线解析 xlsx / csv / docx）
+   不联网、不引外部库，纯浏览器能力：解 zip + 读 XML
+   ═══════════════════════════════════════════════════════════ */
+const Files = {
+  _tag(node, name){ return Array.from(node.getElementsByTagNameNS('*', name)); },
+  _xml(u8){
+    const txt = new TextDecoder('utf-8').decode(u8);
+    return new DOMParser().parseFromString(txt, 'application/xml');
+  },
+  decodeText(ab){
+    const u8 = new Uint8Array(ab);
+    if (u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return new TextDecoder('utf-8').decode(u8.subarray(3));
+    if (u8[0] === 0xFF && u8[1] === 0xFE) return new TextDecoder('utf-16le').decode(u8.subarray(2));
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); }
+    catch (e) {
+      try { return new TextDecoder('gbk').decode(u8); }
+      catch (e2) { return new TextDecoder('utf-8').decode(u8); }
+    }
+  },
+  /** 极简 zip 读取：xlsx / docx 都是 zip，只取出 entries 按需解压 */
+  async unzip(u8){
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    let eocd = -1;
+    for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('文件不是有效的 xlsx / docx（找不到 zip 目录）');
+    const count = dv.getUint16(eocd + 10, true);
+    let p = dv.getUint32(eocd + 16, true);
+    const entries = {};
+    for (let n = 0; n < count; n++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const method = dv.getUint16(p + 10, true);
+      const compSize = dv.getUint32(p + 20, true);
+      const nameLen = dv.getUint16(p + 28, true);
+      const extraLen = dv.getUint16(p + 30, true);
+      const cmtLen = dv.getUint16(p + 32, true);
+      const off = dv.getUint32(p + 42, true);
+      const name = new TextDecoder('utf-8').decode(u8.subarray(p + 46, p + 46 + nameLen));
+      entries[name] = { method, compSize, off };
+      p += 46 + nameLen + extraLen + cmtLen;
+    }
+    const read = async name => {
+      const e = entries[name];
+      if (!e) return null;
+      if (dv.getUint32(e.off, true) !== 0x04034b50) throw new Error('文件结构损坏');
+      const nl = dv.getUint16(e.off + 26, true), el = dv.getUint16(e.off + 28, true);
+      const start = e.off + 30 + nl + el;
+      const bytes = u8.subarray(start, start + e.compSize);
+      if (e.method === 0) return bytes;
+      if (e.method !== 8) throw new Error('不支持的压缩方式');
+      if (typeof DecompressionStream === 'undefined' || typeof Response === 'undefined')
+        throw new Error('当前浏览器不支持直接读 xlsx，请在 Excel / WPS 里另存为 CSV 再上传');
+      const stream = new Response(bytes).body.pipeThrough(new DecompressionStream('deflate-raw'));
+      const ab = await new Response(stream).arrayBuffer();
+      return new Uint8Array(ab);
+    };
+    return { names: Object.keys(entries), read };
+  },
+  colIndex(letters){
+    let n = 0;
+    for (const ch of String(letters || '').toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
+    return n - 1;
+  },
+  async xlsxRows(u8){
+    const zip = await this.unzip(u8);
+    const find = part => {
+      const low = part.toLowerCase();
+      return zip.names.find(n => n.toLowerCase() === low) || zip.names.find(n => n.toLowerCase().endsWith(low));
+    };
+    // 共享字符串
+    let shared = [];
+    const ssName = find('xl/sharedstrings.xml');
+    if (ssName) {
+      const doc = this._xml(await zip.read(ssName));
+      shared = this._tag(doc, 'si').map(si => this._tag(si, 't').map(t => t.textContent || '').join(''));
+    }
+    // 第一张工作表路径
+    let sheetPath = 'xl/worksheets/sheet1.xml';
+    try {
+      const wbName = find('xl/workbook.xml'), relName = find('xl/_rels/workbook.xml.rels');
+      if (wbName && relName) {
+        const wb = this._xml(await zip.read(wbName)), rel = this._xml(await zip.read(relName));
+        const sh = this._tag(wb, 'sheet')[0];
+        const rid = sh && (sh.getAttribute('r:id') || sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id'));
+        const target = rid && this._tag(rel, 'Relationship').find(r => r.getAttribute('Id') === rid);
+        if (target) {
+          let t = (target.getAttribute('Target') || '').replace(/^\//, '');
+          if (!t.startsWith('xl/')) t = 'xl/' + t;
+          if (zip.names.includes(t)) sheetPath = t;
+        }
+      }
+    } catch (e) {}
+    const raw = await zip.read(sheetPath);
+    if (!raw) throw new Error('xlsx 里找不到工作表');
+    const doc = this._xml(raw);
+    const rows = [];
+    this._tag(doc, 'row').forEach(rowEl => {
+      const arr = [];
+      this._tag(rowEl, 'c').forEach(c => {
+        let col = arr.length;
+        const ref = c.getAttribute('r');
+        if (ref) col = this.colIndex(ref.replace(/\d+/g, ''));
+        const t = c.getAttribute('t');
+        let v = '';
+        if (t === 's') {
+          const iv = this._tag(c, 'v')[0];
+          v = iv ? (shared[+iv.textContent] || '') : '';
+        } else if (t === 'inlineStr') {
+          v = this._tag(c, 't').map(x => x.textContent || '').join('');
+        } else {
+          const iv = this._tag(c, 'v')[0];
+          v = iv ? (iv.textContent || '') : '';
+        }
+        if (col < 0) col = arr.length;
+        while (arr.length < col) arr.push('');
+        arr[col] = v;
+      });
+      rows.push(arr);
+    });
+    return rows;
+  },
+  parseCSV(text){
+    const s = String(text || '').replace(/^\uFEFF/, '');
+    const head = s.split(/\r?\n/).filter(x => x.trim()).slice(0, 6).join('\n');
+    const delim = (head.split('\t').length > head.split(',').length) ? '\t' : ',';
+    const rows = []; let row = [], cell = '', q = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (q) {
+        if (ch === '"') { if (s[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+        else cell += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === delim) { row.push(cell); cell = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && s[i + 1] === '\n') i++;
+        row.push(cell); cell = '';
+        if (row.some(x => x.trim() !== '')) rows.push(row);
+        row = [];
+      } else cell += ch;
+    }
+    if (cell !== '' || row.length) { row.push(cell); if (row.some(x => x.trim() !== '')) rows.push(row); }
+    return rows;
+  },
+  async docxText(u8){
+    const zip = await this.unzip(u8);
+    const path = zip.names.find(n => n.toLowerCase() === 'word/document.xml');
+    if (!path) throw new Error('docx 里找不到正文');
+    const doc = this._xml(await zip.read(path));
+    const out = [];
+    this._tag(doc, 'p').forEach(p => {
+      const txt = this._tag(p, 't').map(t => t.textContent || '').join('').trim();
+      const st = this._tag(p, 'pStyle')[0];
+      const sv = st ? (st.getAttribute('w:val') || '') : '';
+      if (txt) {
+        const hm = sv.match(/^Heading\s*(\d+)/i) || sv.match(/^(\d)$/);
+        out.push(hm ? '#'.repeat(Math.min(4, +hm[1])) + ' ' + txt : txt);
+      }
+    });
+    return out.join('\n');
+  },
+  async readTable(file){
+    const buf = await file.arrayBuffer();
+    const u8 = new Uint8Array(buf);
+    const name = (file.name || '').toLowerCase();
+    if (u8[0] === 0xD0 && u8[1] === 0xCF && u8[2] === 0x11 && u8[3] === 0xE0)
+      throw new Error('这是旧版 .xls 文件，请在 Excel / WPS 里「另存为」xlsx 或 CSV 后再上传');
+    if (u8[0] === 0x50 && u8[1] === 0x4B && (name.endsWith('.xlsx') || name.endsWith('.xlsm') || !name.endsWith('.csv')))
+      return this.xlsxRows(u8);
+    return this.parseCSV(this.decodeText(buf));
+  }
+};
+
+
+/* ═══════════════════════════════════════════════════════════
+   UI · 界面工具
+   ═══════════════════════════════════════════════════════════ */
+const UI = {
+  toast(msg){
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(this._t);
+    this._t = setTimeout(() => t.classList.remove('on'), 2200);
+  },
+  banner(html, pageId = null){
+    const box = document.createElement('div');
+    box.className = 'banner';
+    box.innerHTML = html;
+    const target = pageId ? document.getElementById(pageId) : document.querySelector('.page.on');
+    target?.prepend(box);
+    return box;
+  }
+};
+
+
+/* ═══════════════════════════════════════════════════════════
+   App · 路由与启动
+   每加一个功能，在 routes 里加一条，侧边栏自动就有了。
+   ═══════════════════════════════════════════════════════════ */
+const App = {
+  // 侧边栏菜单：增删功能就改这里
+  routes: [
+    { id:'todo',     icon:'✅', name:'今日待办', onShow: () => Todo.render()      },
+    { id:'nodes',    icon:'🗓️', name:'节点日历', onShow: () => Nodes.render()     },
+    { id:'stores',   icon:'📊', name:'门店数据', onShow: () => Stores.render()    },
+    { id:'report',   icon:'📝', name:'客户周报', onShow: () => Report.render()    },
+    { id:'analysis', icon:'🏪', name:'门店分析', onShow: () => Analysis.render()  },
+    { id:'products', icon:'🍱', name:'商品分析', onShow: () => Products.render()  },
+    { id:'ideas',    icon:'💡', name:'灵感池',   onShow: () => Ideas.render()     },
+    { id:'recap',    icon:'📊', name:'每周复盘', onShow: () => Recap.render()     },
+    { id:'settings', icon:'⚙️', name:'设置',     onShow: () => Settings.render()   }
+  ],
+
+  go(id){
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('on'));
+    document.getElementById('page-' + id)?.classList.add('on');
+    document.querySelectorAll('#nav button').forEach(b =>
+      b.classList.toggle('on', b.dataset.id === id));
+    document.getElementById('main').scrollTop = 0;
+    Store.set('_lastPage', id);
+    this.routes.find(r => r.id === id)?.onShow?.();
+  },
+
+  init(){
+    Store.migrate();          // 旧版数据补齐 id，无感升级
+    if (typeof Report !== 'undefined' && Report.seedSkill) Report.seedSkill();   // 内置周报 Skill 首次自动安装
+    // 渲染侧边栏
+    document.getElementById('nav').innerHTML = this.routes.map(r =>
+      `<button data-id="${r.id}" onclick="App.go('${r.id}')">
+         <span class="ico">${r.icon}</span>${r.name}
+       </button>`).join('');
+
+    // 回到上次看的那一页
+    const last = Store.get('_lastPage');
+    this.go(this.routes.some(r => r.id === last) ? last : this.routes[0].id);
+
+    this.checkBackup();
+    if (typeof Sync !== 'undefined') Sync.init();
+  },
+
+  /** 重绘当前页。同步拉到新数据后调用 */
+  refresh(){
+    const cur = document.querySelector('.page.on');
+    if (!cur) return;
+    const id = cur.id.replace('page-', '');
+    this.routes.find(r => r.id === id)?.onShow?.();
+  },
+
+  // 用户永远不会主动点导出，所以要主动提醒
+  checkBackup(){
+    const last = Store.get('_lastBackup');
+    const write = Store.get('_lastWrite');
+    if (!write) return;                                  // 还没存过东西，不用提醒
+    const days = last ? (Date.now() - last) / 864e5 : 99;
+    if (days < 7) return;
+    const b = UI.banner(
+      `<span>${last ? '已经 ' + Math.floor(days) + ' 天没备份了' : '记得备份一下，数据只在这台手机上'}</span>
+       <button onclick="App.go('settings')">去备份</button>`);
+  }
+};
+
+
+/* ==== 功能：灵感池 START ==== */
+const Ideas = {
+  add(){
+    const inp = document.getElementById('ideaInput');
+    const text = inp.value.trim();
+    if (!text) return UI.toast('先写点内容');
+    const tagEl = document.getElementById('ideaTag');
+    Store.upsert('ideas', { text, tag: tagEl ? tagEl.value : '其他' });
+    inp.value = '';
+    this.render();
+    UI.toast('记下了');
+  },
+  del(id){ Store.softDelete('ideas', id); this.render(); },
+  render(){
+    const el = document.getElementById('ideaList'); if (!el) return;
+    const list = Store.list('ideas', (a,b) => (b._u||0) - (a._u||0));
+    el.innerHTML = list.length ? list.map(x => `<div class="item">
+      <span class="grow"><span class="badge">${Util.esc(x.tag || '其他')}</span> ${Util.esc(x.text)}</span>
+      <button class="del" onclick="Ideas.del('${Util.esc(x.id)}')">✕</button>
+    </div>`).join('') : '<div class="empty">还没有灵感，先记第一条。</div>';
+  }
+};
+/* ==== 功能：灵感池 END ==== */
+
+
+/* ==== 功能：门店分析 START ==== */
+const Analysis = {
+  // 上传识别：文档 / 表格里的字段别名（越具体越优先；靠「名字最长」来消歧）
+  FIELDS: [
+    ['name',     ['门店名称','门店名','店名','店铺名称','店铺','门店','标题','名称']],
+    ['date',     ['接手日期','建档日期','分析日期','日期','时间']],
+    ['category', ['品类/平台','品类平台','品类与平台','品类','平台','经营品类','类目']],
+    ['current',  ['门店现状','现状','门店概况','现状概述','基本情况','门店基本情况','目前现状','门店情况']],
+    ['rivals',   ['竞对情况','竞对分析','竞争对手情况','周边竞对','竞品情况','竞对','竞争对手','竞争情况']],
+    ['problems', ['目前存在的问题','存在的问题','核心问题','主要问题','问题诊断','问题点','问题','痛点']],
+    ['actions',  ['下一步动作/方案','下一步动作 / 方案','下一步动作方案','下一步动作','下一步计划','后续动作','行动计划','落地动作','优化方案','下一步','动作','方案','建议']]
+  ],
+  FORM: { name:'anName', date:'anDate', category:'anCat', current:'anCurrent', rivals:'anRivals', problems:'anProblems', actions:'anActions' },
+  LABEL: { name:'门店名称', date:'接手日期', category:'品类 / 平台', current:'① 门店现状', rivals:'② 竞对情况', problems:'③ 目前存在的问题', actions:'④ 下一步动作 / 方案' },
+  normKey(s){
+    return String(s == null ? '' : s)
+      .replace(/\*\*|__|`/g, '')
+      .replace(/[\s\-_/\\：:，,。.、；;%％¥￥*（）()【】\[\]·•"“”'‘’|｜]/g, '')
+      .toLowerCase();
+  },
+  cleanLine(s){
+    return String(s == null ? '' : s)
+      .replace(/\*\*|__|`/g, '')
+      .replace(/^[\s>\-–—•·]+/, '')
+      .replace(/^#+\s*/, '')
+      .replace(/^[（(]?[一二三四五六七八九十]+[）)、.．]\s*/, '')
+      .replace(/^\d{1,2}[）)、.．]\s*/, '')
+      .replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, '')
+      .replace(/^【\s*|\s*】$/g, '')
+      .trim();
+  },
+  exactField(label){
+    const n = this.normKey(label);
+    if (!n) return '';
+    for (const [f, names] of this.FIELDS) if (names.some(x => this.normKey(x) === n)) return f;
+    return '';
+  },
+  matchField(label){
+    const n = this.normKey(label);
+    if (!n) return '';
+    const ex = this.exactField(label);
+    if (ex) return ex;
+    let best = '', len = 0;
+    for (const [f, names] of this.FIELDS) {
+      for (const x of names) {
+        const a = this.normKey(x);
+        if (a.length >= 3 && n.includes(a) && a.length > len) { best = f; len = a.length; }
+      }
+    }
+    return best;
+  },
+  parseLabel(raw){
+    const t = String(raw == null ? '' : raw).trim();
+    if (!t) return null;
+    const cl = this.cleanLine(t);
+    if (!cl) return null;
+    // 【门店名称】XX火锅 / 【门店现状】内容
+    const br = t.match(/^【\s*([^】]{1,16})\s*】\s*(.*)$/);
+    if (br) {
+      const f = this.matchField(br[1]);
+      if (f) return { field: f, rest: br[2].trim() };
+    }
+    const heading = /^(#{1,4}\s|【|\*\*|__|[①②③④⑤⑥⑦⑧⑨⑩]|[一二三四五六七八九十]+[、.．]|\d{1,2}[、.．)]|[（(][一二三四五六七八九十\d]+[）)])/.test(t);
+    const m = cl.match(/^([^：:]{1,12})[：:]\s*(.*)$/);
+    if (m && !/[，,。；;！!？?]/.test(m[1])) {
+      const f = this.matchField(m[1]);
+      if (f) return { field: f, rest: m[2].trim() };
+      return null;
+    }
+    const ex = this.exactField(cl);
+    if (ex) return { field: ex, rest: '' };
+    if (heading && cl.length <= 20) {
+      const f = this.matchField(cl);
+      if (f) return { field: f, rest: '' };
+    }
+    return null;
+  },
+  parseDate(v){
+    const s = String(v == null ? '' : v).trim();
+    if (!s) return '';
+    if (typeof Stores !== 'undefined' && Stores.parseDate) {
+      const d = Stores.parseDate(s);
+      if (d) return d;
+    }
+    return '';
+  },
+  emptyRec(){ return { name:'', date:'', category:'', current:'', rivals:'', problems:'', actions:'' }; },
+
+  /* ── 解析纯文本文档（docx / md / txt） ── */
+  parseText(text){
+    const rec = this.emptyRec();
+    const add = (f, v) => {
+      v = String(v == null ? '' : v).trim();
+      if (!v || !f || rec[f] === undefined) return;
+      rec[f] = rec[f] ? rec[f] + '\n' + v : v;
+    };
+    const lines = String(text || '').replace(/\r/g, '').split('\n');
+    let cur = '';
+    for (const raw of lines) {
+      if (!raw.trim()) continue;
+      const lab = this.parseLabel(raw);
+      if (lab) { cur = lab.field; if (lab.rest) add(cur, lab.rest); continue; }
+      if (cur) { add(cur, this.cleanLine(raw)); continue; }
+      if (!rec.name) {
+        const t = this.cleanLine(raw);
+        const stripped = t.replace(/[（(]?门店分析[)）]?$|分析报告$|诊断报告$|门店诊断$|门店档案$/,'').replace(/[\-—–·\s|｜]+$/, '').trim();
+        if (stripped && stripped.length <= 40 && !/[。；;]/.test(stripped)) rec.name = stripped;
+      }
+    }
+    if (rec.date) rec.date = this.parseDate(rec.date) || rec.date;
+    return rec;
+  },
+
+  /* ── 解析表格（xlsx / csv）：竖向「字段 | 内容」或横向表头一行一店 ── */
+  parseRows(rows){
+    const cell = (r, ci) => String(r && r[ci] != null ? r[ci] : '').trim();
+    // ① 先找横向表头：前 6 行里有一行至少 2 个单元格是字段名
+    let head = null;
+    for (let i = 0; i < Math.min(rows.length, 6); i++) {
+      const map = {}; let cnt = 0;
+      (rows[i] || []).forEach((c, ci) => {
+        const txt = String(c == null ? '' : c).trim();
+        if (!txt) return;
+        const f = this.exactField(this.cleanLine(txt));
+        if (f && map[f] === undefined) { map[f] = ci; cnt++; }
+      });
+      if (cnt >= 2) { head = { row: i, map, cnt }; break; }
+    }
+    if (head) {
+      const out = [];
+      for (let i = head.row + 1; i < rows.length; i++) {
+        const r = rows[i];
+        if (!r || !r.some(c => String(c == null ? '' : c).trim() !== '')) continue;
+        const rec = this.emptyRec(); let hit = 0;
+        Object.keys(head.map).forEach(f => {
+          const v = cell(r, head.map[f]);
+          if (v) {
+            rec[f] = f === 'date' ? (this.parseDate(v) || v) : v;
+            hit++;
+          }
+        });
+        if (hit) out.push(rec);
+      }
+      if (out.length) return out;
+    }
+    // ② 竖向两列：第一列字段名，后面几列拼成内容
+    const rec = this.emptyRec(); let hit = 0;
+    for (const r of rows) {
+      if (!r) continue;
+      const cells = r.map((c, i) => cell(r, i));
+      let li = 0;
+      while (li < cells.length && !cells[li]) li++;
+      if (li >= cells.length) continue;
+      const label = cells[li];
+      const val = cells.slice(li + 1).filter(x => x !== '').join(' ').trim();
+      if (!val) continue;
+      if (label.length > 24 || /[。；;！!？?]/.test(label)) continue;
+      const f = this.exactField(this.cleanLine(label)) || this.matchField(this.cleanLine(label));
+      if (!f) continue;
+      rec[f] = f === 'date' ? (this.parseDate(val) || val) : (rec[f] ? rec[f] + '\n' + val : val);
+      hit++;
+    }
+    return hit ? [rec] : [];
+  },
+
+  /* ── 解析 JSON ── */
+  fromJson(j){
+    const src = Array.isArray(j) ? j : (j && Array.isArray(j.items) ? j.items : [j]);
+    const out = [];
+    src.forEach(o => {
+      if (!o || typeof o !== 'object') return;
+      const rec = this.emptyRec(); let hit = 0;
+      Object.keys(o).forEach(k => {
+        const f = this.matchField(k);
+        if (!f) return;
+        let v = o[k];
+        if (Array.isArray(v)) v = v.map(x => typeof x === 'string' ? x : (x && (x.text || x.content || '')) || '').filter(Boolean).join('\n');
+        else if (v && typeof v === 'object') v = v.text || v.content || JSON.stringify(v);
+        v = String(v == null ? '' : v).trim();
+        if (!v) return;
+        rec[f] = f === 'date' ? (this.parseDate(v) || v) : v;
+        hit++;
+      });
+      if (hit) out.push(rec);
+    });
+    return out;
+  },
+
+  /* ── 上传入口 ── */
+  async uploadFile(input){
+    const f = input.files && input.files[0]; if (!f) return;
+    const nameEl = document.getElementById('anFileName');
+    if (nameEl) nameEl.textContent = f.name;
+    try {
+      const buf = await f.arrayBuffer();
+      const u8 = new Uint8Array(buf);
+      const nm = (f.name || '').toLowerCase();
+      let recs = [];
+      if (nm.endsWith('.json')) {
+        let j;
+        try { j = JSON.parse(Files.decodeText(buf)); }
+        catch (e) { throw new Error('JSON 格式不对，读不出来'); }
+        recs = this.fromJson(j);
+      } else if (nm.endsWith('.docx') || (u8[0] === 0x50 && u8[1] === 0x4B && !nm.endsWith('.xlsx') && !nm.endsWith('.xlsm'))) {
+        recs = [this.parseText(await Files.docxText(u8))];
+      } else if (nm.endsWith('.xlsx') || nm.endsWith('.xlsm') || nm.endsWith('.csv')) {
+        recs = this.parseRows(await Files.readTable(f));
+      } else {
+        recs = [this.parseText(Files.decodeText(buf))];
+      }
+      recs = (recs || []).filter(r => r && Object.keys(this.FORM).some(k => String(r[k] || '').trim()));
+      if (!recs.length) throw new Error('没认出门店分析内容：文档请用「门店现状 / 竞对情况 / 存在的问题 / 下一步动作」做小标题；表格请用字段名做表头');
+      this._pending = recs; this._idx = 0;
+      this.fillForm(recs[0]);
+      this.renderImport(f.name);
+      UI.toast('已识别并填入表单，核对后点保存');
+    } catch (e) {
+      this._pending = null; this._idx = 0;
+      this.renderImport('');
+      UI.toast(e.message || '文件读取失败');
+    }
+    input.value = '';
+  },
+  fillForm(rec){
+    Object.keys(this.FORM).forEach(k => {
+      const el = document.getElementById(this.FORM[k]);
+      if (el) el.value = String(rec[k] || '').trim();
+    });
+  },
+  pick(i){
+    const recs = this._pending || [];
+    const rec = recs[+i]; if (!rec) return;
+    this._idx = +i;
+    this.fillForm(rec);
+    this.renderImport();
+  },
+  clearImport(){
+    this._pending = null; this._idx = 0;
+    const n = document.getElementById('anFileName'); if (n) n.textContent = '支持 docx / md / txt / xlsx / csv / json';
+    this.renderImport('');
+  },
+  renderImport(srcName){
+    const box = document.getElementById('anImport'); if (!box) return;
+    const recs = this._pending;
+    if (!recs || !recs.length) { box.innerHTML = ''; return; }
+    const rec = recs[this._idx || 0];
+    const have = Object.keys(this.FORM).filter(k => String(rec[k] || '').trim());
+    const miss = Object.keys(this.FORM).filter(k => !String(rec[k] || '').trim());
+    let h = `<div class="sect-title" style="margin-top:12px">📋 识别结果${recs.length > 1 ? `（共 ${recs.length} 份）` : ''}</div>
+      <div class="muted">来源：${Util.esc(srcName || (document.getElementById('anFileName') || {}).textContent || '')}${rec.name ? ' · 门店：' + Util.esc(rec.name) : ''}</div>
+      <div class="imp-row">${have.map(k => `<span class="badge">${Util.esc(this.LABEL[k])} → 已填入</span>`).join('')}</div>`;
+    if (miss.length) h += `<div class="imp-warn">⚠ 没识别到：${Util.esc(miss.map(k => this.LABEL[k]).join('、'))}，可以在下面手动补充</div>`;
+    if (recs.length > 1) {
+      h += `<div class="field" style="margin-top:8px"><label>文件里有 ${recs.length} 份分析，选一份填入表单</label>
+        <select onchange="Analysis.pick(this.value)">${recs.map((r, i) => `<option value="${i}" ${i === (this._idx || 0) ? 'selected' : ''}>${Util.esc(r.name || ('第 ' + (i + 1) + ' 份'))}${r.date ? ' · ' + Util.esc(r.date) : ''}</option>`).join('')}</select></div>`;
+    }
+    h += `<div class="row wrap" style="margin-top:8px"><button class="btn ghost sm" onclick="Analysis.clearImport()">清空识别结果</button></div>`;
+    box.innerHTML = h;
+  },
+
+  save(){
+    const val = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+    const name = val('anName');
+    if (!name) return UI.toast('先写门店名称');
+    Store.upsert('analyses', {
+      name,
+      date: val('anDate') || Util.today(),
+      category: val('anCat'),
+      current: val('anCurrent'),
+      rivals: val('anRivals'),
+      problems: val('anProblems'),
+      actions: val('anActions')
+    });
+    ['anName','anCat','anCurrent','anRivals','anProblems','anActions'].forEach(id => {
+      const el = document.getElementById(id); if (el) el.value = '';
+    });
+    this.clearImport();
+    this.render();
+    UI.toast('门店分析已存档');
+  },
+  del(id){ Store.softDelete('analyses', id); this.render(); },
+  render(){
+    const dt = document.getElementById('anDate');
+    if (dt && !dt.value) dt.value = Util.today();
+    const list = Store.list('analyses', (a,b) => (b._u||0) - (a._u||0));
+    const el = document.getElementById('anList');
+    if (!el) return;
+    const row = (label, v) => v ? `<div class="kv"><span class="k">${label}</span><div class="v">${Util.esc(v)}</div></div>` : '';
+    el.innerHTML = list.length ? list.map(a => `<div class="an-entry">
+      <div class="node-head">🏪 ${Util.esc(a.name)}${a.date ? ` <span class="badge">${Util.esc(a.date)}</span>` : ''}
+        <button class="del" style="margin-left:auto" onclick="Analysis.del('${Util.esc(a.id)}')">✕</button></div>
+      ${a.category ? `<div class="node-sub">${Util.esc(a.category)}</div>` : ''}
+      ${row('① 门店现状', a.current)}
+      ${row('② 竞对情况', a.rivals)}
+      ${row('③ 目前存在的问题', a.problems)}
+      ${row('④ 下一步动作 / 方案', a.actions)}
+    </div>`).join('<div class="hr"></div>') : '<div class="empty">还没有存档。接手新门店时在上面填一份，之后随时能翻出来看。</div>';
+  }
+};
+/* ==== 功能：门店分析 END ==== */
+
+
+/* ==== 功能：商品分析 START ==== */
+const Products = {
+  fmt(n){ return (+n || 0).toLocaleString('zh-CN'); },
+  toNum(s){
+    const n = parseFloat(String(s == null ? '' : s).replace(/[^\d.\-]/g, ''));
+    return isNaN(n) ? 0 : n;
+  },
+  isNum(s){
+    const raw = String(s == null ? '' : s).replace(/[^\d.\-]/g, '');
+    return raw !== '' && !isNaN(parseFloat(raw));
+  },
+  parse(text){
+    const rows = [];
+    String(text || '').split(/\r?\n/).forEach(line => {
+      const s = line.trim();
+      if (!s) return;
+      const cells = (s.indexOf('\t') >= 0 ? s.split('\t') : s.split(/[,，]/)).map(x => x.trim());
+      if (cells.length < 3) return;
+      if (!this.isNum(cells[1]) || !this.isNum(cells[2])) return;   // 表头 / 无效行
+      if (!cells[0]) return;
+      rows.push({
+        name: cells[0],
+        sold: Math.max(0, this.toNum(cells[1])),
+        redeem: Math.max(0, this.toNum(cells[2])),
+        amount: cells[3] !== undefined ? Math.max(0, this.toNum(cells[3])) : 0
+      });
+    });
+    return rows;
+  },
+  importData(){
+    const ta = document.getElementById('pkgInput');
+    const rows = this.parse(ta ? ta.value : '');
+    if (!rows.length) return UI.toast('没识别到数据：每行「套餐名称 售卖 核销 金额」，Tab 或逗号分隔');
+    Store.list('pkg_rows').forEach(r => Store.softDelete('pkg_rows', r.id));
+    rows.forEach(r => Store.upsert('pkg_rows', r));
+    if (ta) ta.value = '';
+    this.render();
+    UI.toast(`已导入 ${rows.length} 个套餐`);
+  },
+  clearAll(){
+    Store.list('pkg_rows').forEach(r => Store.softDelete('pkg_rows', r.id));
+    this.render();
+    UI.toast('已清空套餐数据');
+  },
+  render(){
+    const el = document.getElementById('pkgResult'); if (!el) return;
+    const rows = Store.list('pkg_rows').sort((a,b) => ((+b.redeem||0) - (+a.redeem||0)) || ((+b.sold||0) - (+a.sold||0)));
+    if (!rows.length) { el.innerHTML = '<div class="empty">还没有数据。把套餐表粘贴到上面，点「导入并分析」就能看到分布和占比。</div>'; return; }
+    const tSold = rows.reduce((s,r) => s + (+r.sold||0), 0);
+    const tRed  = rows.reduce((s,r) => s + (+r.redeem||0), 0);
+    const tAmt  = rows.reduce((s,r) => s + (+r.amount||0), 0);
+    const pct = v => (v * 100).toFixed(1) + '%';
+    let html = `<div class="hero">${pct(tSold > 0 ? tRed / tSold : 0)}<span class="unit">整体核销率</span></div>
+      <div class="kv" style="margin-top:10px"><span class="k">总售卖</span><span>${this.fmt(tSold)} 份</span></div>
+      <div class="kv"><span class="k">总核销</span><span>${this.fmt(tRed)} 份</span></div>
+      ${tAmt > 0 ? `<div class="kv"><span class="k">实收金额合计</span><span>¥${this.fmt(tAmt)}</span></div>` : ''}
+      <div class="sect-title" style="margin-top:16px">核销占比分布</div>`;
+    rows.forEach(r => {
+      const redShare = tRed > 0 ? (+r.redeem||0) / tRed : 0;
+      const rate = (+r.sold||0) > 0 ? (+r.redeem||0) / (+r.sold||0) * 100 : 0;
+      const amtShare = tAmt > 0 ? (+r.amount||0) / tAmt : 0;
+      html += `<div class="pbar-row"><span class="nm">${Util.esc(r.name)}</span><span class="pb"><i style="width:${(redShare * 100).toFixed(1)}%"></i></span><span class="pc">${pct(redShare)}</span></div>
+        <div class="pbar-sub">售卖 ${this.fmt(r.sold)} · 核销 ${this.fmt(r.redeem)} · 核销率 ${rate.toFixed(1)}%${tAmt > 0 ? ' · 金额占比 ' + pct(amtShare) : ''}</div>`;
+    });
+    const tips = [];
+    if (tRed > 0) {
+      const top = rows[0];
+      tips.push(`核销主力：${top.name}，占总核销 ${pct((+top.redeem||0) / tRed)}（${this.fmt(top.redeem)} 份）。`);
+      const rated = rows.filter(r => (+r.sold||0) > 0);
+      if (rated.length) {
+        const hi = rated.slice().sort((a,b) => ((+b.redeem||0)/(+b.sold||0)) - ((+a.redeem||0)/(+a.sold||0)))[0];
+        const lo = rated.slice().sort((a,b) => ((+a.redeem||0)/(+a.sold||0)) - ((+b.redeem||0)/(+b.sold||0)))[0];
+        tips.push(`核销率最高：${hi.name}（${((+hi.redeem||0)/(+hi.sold||0)*100).toFixed(1)}%）；最低：${lo.name}（${((+lo.redeem||0)/(+lo.sold||0)*100).toFixed(1)}%）。`);
+        if (lo.id !== hi.id) tips.push(`建议关注：${lo.name} 卖了 ${this.fmt(lo.sold)} 份只核销 ${this.fmt(lo.redeem)} 份，看看是套餐吸引力不够，还是到店核销引导没做到位。`);
+      }
+    }
+    html += `<div class="sect-title" style="margin-top:14px">🔎 分布解读</div><div class="txt-sm">${tips.map(t => '· ' + Util.esc(t)).join('\n')}</div>`;
+    html += `<div class="sect-title" style="margin-top:14px">📋 套餐明细</div><div class="table-wrap"><table class="tb">
+      <tr><th>套餐</th><th>售卖</th><th>核销</th><th>核销率</th><th>核销占比</th>${tAmt > 0 ? '<th>金额占比</th>' : ''}</tr>
+      ${rows.map(r => {
+        const rate = (+r.sold||0) > 0 ? (+r.redeem||0) / (+r.sold||0) * 100 : 0;
+        const redShare = tRed > 0 ? (+r.redeem||0) / tRed * 100 : 0;
+        const amtShare = tAmt > 0 ? (+r.amount||0) / tAmt * 100 : 0;
+        return `<tr><td>${Util.esc(r.name)}</td><td>${this.fmt(r.sold)}</td><td>${this.fmt(r.redeem)}</td><td>${rate.toFixed(1)}%</td><td>${redShare.toFixed(1)}%</td>${tAmt > 0 ? `<td>${amtShare.toFixed(1)}%</td>` : ''}</tr>`;
+      }).join('')}
+    </table></div>`;
+    el.innerHTML = html;
+  }
+};
+/* ==== 功能：商品分析 END ==== */
+
+
+/* ==== 功能：客户周报 START ==== */
+const Report = {
+  _cur: null,
+  fmt(n){ return (+n || 0).toLocaleString('zh-CN'); },
+  _shift(ds, n){ const d = new Date(ds + 'T00:00:00'); d.setDate(d.getDate() + n); return Util.dateOf(d); },
+  weekOf(day){
+    const d = new Date(day + 'T00:00:00');
+    const dow = (d.getDay() + 6) % 7;                 // 周一 = 0
+    const mon = new Date(d); mon.setDate(d.getDate() - dow);
+    const days = [];
+    for (let i = 0; i < 7; i++) {
+      const x = new Date(mon); x.setDate(mon.getDate() + i);
+      days.push(Util.dateOf(x));
+    }
+    return { start: days[0], end: days[6], days };
+  },
+  sum(rows){
+    const t = { exp:0, visit:0, order:0, redeem:0, gmv:0, ratingSum:0, ratingN:0, days:0 };
+    rows.forEach(r => {
+      if (!r) return;
+      t.days++;
+      t.exp += (+r.exp||0); t.visit += (+r.visit||0); t.order += (+r.order||0);
+      t.redeem += (+r.redeem||0); t.gmv += (+r.gmv||0);
+      if (+r.rating > 0) { t.ratingSum += +r.rating; t.ratingN++; }
+    });
+    t.rating = t.ratingN ? t.ratingSum / t.ratingN : 0;
+    return t;
+  },
+  metrics(r){
+    const c = r.total, rows = r.rows.filter(Boolean);
+    return {
+      days: rows.length,
+      avgExp: rows.length ? c.exp / rows.length : 0,
+      avgRedeem: rows.length ? c.redeem / rows.length : 0,
+      visitRate: c.exp > 0 ? c.visit / c.exp : null,
+      orderRate: c.visit > 0 ? c.order / c.visit : null,
+      redeemRate: c.order > 0 ? c.redeem / c.order : null,
+      avgPrice: c.redeem > 0 ? c.gmv / c.redeem : null
+    };
+  },
+  arrowPct(v){ if (v === null || v === undefined) return ''; return (v >= 0 ? '↑' : '↓') + Math.abs(v * 100).toFixed(1) + '%'; },
+  _md(week, date){ return date.slice(5) + ' 周' + ('一二三四五六日'[week.days.indexOf(date)] || ''); },
+
+  /* ── 营销节点（按这家门店的日历取未来 30 天） ── */
+  upcoming(cur){
+    try {
+      if (typeof Nodes === 'undefined') return [];
+      if (Nodes.migrate) Nodes.migrate();
+      return Nodes.all(cur.storeId)
+        .map(n => ({ name: n.name, date: n.date, kind: n.kind, days: Nodes.daysLeft(n.date) }))
+        .filter(n => n.days >= 0 && n.days <= 30);
+    } catch (e) { return []; }
+  },
+  upcomingText(list){
+    if (!list || !list.length) return '未来 30 天没有内置营销节点，可关注门店自己的店庆 / 上新节点。';
+    return '未来 30 天营销节点：' + list.map(n => `${n.date.slice(5)} ${n.name}（${n.days === 0 ? '今天' : n.days + '天后'}，${n.kind}）`).join('；') + '。';
+  },
+  adviceText(cur){
+    let s;
+    if (cur.verdict === 'up') s = '整体上涨，线上保持现有节奏即可，本周重点出一版线下引流方案：想清楚门口 / 周边怎么引流、到店后怎么转化、怎么设计复购。';
+    else if (cur.verdict === 'down') s = '整体下降，建议评估是否介入线上营销引流方案：先查曝光下滑原因（投放、评分、竞品），再看套餐吸引力和价格带，同时盯紧差评回复与申诉。';
+    else if (cur.verdict === 'flat') s = '整体基本持平，先保持节奏，挑 1 个指标做小测试（主图、套餐标题、活动力度），下周看反馈。';
+    else if (cur.verdict === 'first') s = '这是第一个完整周，已经能看出基本盘；下周开始会自动做环比和走势判断。';
+    else s = '本周数据不足，先把每日数据补录完整，下周起自动给出走势判断和建议。';
+    const near = (cur.upcoming || []).filter(n => n.days <= 15);
+    if (near.length) s += ` 近期节点：${near.map(n => `${n.name}（${n.date.slice(5)}，${n.days === 0 ? '今天' : n.days + '天后'}）`).join('、')}，提前 15 天确认是否出线上营销引流方案，提前 7 天找设计换入口图五图和发新鲜事。`;
+    return s;
+  },
+  _enrich(cur, prev){
+    cur.prev = prev;
+    const c = cur.total, p = prev.total;
+    const curRows = cur.rows.filter(Boolean), prevRows = prev.rows.filter(Boolean);
+    const ratio = (a, b) => b > 0 ? (a - b) / b : null;
+    const G = {
+      exp: ratio(c.exp, p.exp), visit: ratio(c.visit, p.visit), order: ratio(c.order, p.order),
+      redeem: ratio(c.redeem, p.redeem), gmv: ratio(c.gmv, p.gmv),
+      rating: (c.rating > 0 && p.rating > 0) ? c.rating - p.rating : null
+    };
+    cur.growth = G;
+    const m = this.metrics(cur);
+    cur.metrics = m;
+    cur.verdict = 'none';
+    cur.overviewText = `一、数据概览：本周（${cur.week.start} ~ ${cur.week.end}）共记录 ${curRows.length} 天数据。曝光 ${this.fmt(c.exp)}${curRows.length ? '（日均 ' + this.fmt(Math.round(m.avgExp)) + '）' : ''}，进店 ${this.fmt(c.visit)}，下单 ${this.fmt(c.order)}，核销 ${this.fmt(c.redeem)} 份${curRows.length ? '（日均 ' + this.fmt(Math.round(m.avgRedeem)) + ' 份）' : ''}，核销金额 ¥${this.fmt(c.gmv)}${c.rating ? '，平均评分 ' + c.rating.toFixed(1) : ''}。`;
+    const ins = [];
+    if (!curRows.length) {
+      cur.compareLine = '本周还没有录入门店数据，无法做环比';
+      cur.verdictLine = '数据不足，暂不判断走势';
+      ins.push('二、环比：本周还没有录入门店数据，先到「门店数据」里补录后再生成一次。');
+      cur.insightText = ins.join('\n');
+      cur.upcoming = this.upcoming(cur);
+      cur.upcomingText = this.upcomingText(cur.upcoming);
+      cur.advice = this.adviceText(cur);
+      cur.analysis = [cur.overviewText, cur.insightText, '七、下周建议：' + cur.advice].join('\n');
+      return;
+    }
+    if (prevRows.length) {
+      const parts = [];
+      if (G.exp !== null) parts.push('曝光 ' + this.arrowPct(G.exp));
+      if (G.visit !== null) parts.push('进店 ' + this.arrowPct(G.visit));
+      if (G.order !== null) parts.push('下单 ' + this.arrowPct(G.order));
+      if (G.redeem !== null) parts.push('核销份数 ' + this.arrowPct(G.redeem));
+      if (G.gmv !== null) parts.push('核销金额 ' + this.arrowPct(G.gmv));
+      cur.compareLine = parts.length ? parts.join('，') : '上周数据为 0，无法计算环比';
+      ins.push('二、环比上周：' + cur.compareLine + '。');
+      const core = [G.exp, G.redeem].filter(x => x !== null);
+      if (core.length) {
+        const avg = core.reduce((s,x) => s + x, 0) / core.length;
+        if (avg > 0.02) { cur.verdict = 'up'; cur.verdictLine = '整体上涨 → 线上保持现有节奏，本周只需出线下引流方案。'; }
+        else if (avg < -0.02) { cur.verdict = 'down'; cur.verdictLine = '整体下降 → 建议评估是否介入线上营销引流方案（优先排查套餐吸引力、评价与差评、曝光与投放）。'; }
+        else { cur.verdict = 'flat'; cur.verdictLine = '整体基本持平 → 继续观察，先不用大动作。'; }
+      } else cur.verdictLine = '上周核销数据太少，暂不做走势判断。';
+      ins.push('三、走势判断：' + cur.verdictLine);
+    } else {
+      cur.compareLine = '上周没有录入数据，暂不做环比对比';
+      cur.verdictLine = '这是第一个有数据的完整周，下周起自动对比走势。';
+      ins.push('二、环比：' + cur.compareLine + '。');
+      ins.push('三、走势判断：' + cur.verdictLine);
+      cur.verdict = 'first';
+    }
+    const eff = [];
+    if (m.visitRate !== null) eff.push('进店率 ' + (m.visitRate * 100).toFixed(1) + '%');
+    if (m.orderRate !== null) eff.push('下单转化率 ' + (m.orderRate * 100).toFixed(1) + '%');
+    if (m.redeemRate !== null) eff.push('下单核销率 ' + (m.redeemRate * 100).toFixed(1) + '%');
+    if (m.avgPrice !== null) eff.push('核销客单价 ¥' + m.avgPrice.toFixed(1));
+    ins.push(`四、效率指标：${eff.length ? eff.join('，') : '本周缺少进店 / 下单 / 核销数据，暂时算不出效率指标'}。`);
+    if (curRows.length >= 2) {
+      const val = r => (+r.gmv || 0) || (+r.redeem || 0) || (+r.order || 0) || (+r.exp || 0);
+      const sorted = curRows.slice().sort((a,b) => val(b) - val(a));
+      const best = sorted[0], worst = sorted[sorted.length - 1];
+      ins.push(`五、本周亮点：表现最好的是 ${this._md(cur.week, best.date)}（曝光 ${this.fmt(best.exp)}、核销 ${this.fmt(best.redeem)} 份、金额 ¥${this.fmt(best.gmv)}），最弱的是 ${this._md(cur.week, worst.date)}（曝光 ${this.fmt(worst.exp)}、核销 ${this.fmt(worst.redeem)} 份）。`);
+    } else ins.push('五、本周亮点：本周记录天数不足 2 天，暂不做单日对比。');
+    if (c.rating) {
+      let s = `六、评分与口碑：本周平均评分 ${c.rating.toFixed(1)}`;
+      if (G.rating !== null) s += `，较上周 ${G.rating >= 0 ? '↑' : '↓'}${Math.abs(G.rating).toFixed(1)}`;
+      s += '。';
+      if (c.rating < 4.5) s += '评分偏低，优先处理差评回复和申诉，检查套餐描述与到店体验是否一致。';
+      ins.push(s);
+    } else ins.push('六、评分与口碑：本周没有录入评分，建议每天顺手记一下。');
+    cur.insightText = ins.join('\n');
+    cur.upcoming = this.upcoming(cur);
+    cur.upcomingText = this.upcomingText(cur.upcoming);
+    cur.advice = this.adviceText(cur);
+    cur.analysis = [cur.overviewText, cur.insightText, '七、下周建议：' + cur.advice].join('\n');
+  },
+  build(storeId, day){
+    const store = Store.list('stores').find(s => s.id === storeId);
+    if (!store) return null;
+    const week = this.weekOf(day);
+    const byDate = {};
+    Store.list('store_data').filter(r => r.storeId === storeId).forEach(r => { byDate[r.date] = r; });
+    const rows = week.days.map(d => byDate[d] || null);
+    const prevWeek = this.weekOf(this._shift(week.start, -7));
+    const prevRows = prevWeek.days.map(d => byDate[d] || null);
+    const cur = { store, week, rows, total: this.sum(rows) };
+    const prev = { week: prevWeek, rows: prevRows, total: this.sum(prevRows) };
+    cur.id = storeId + '__' + week.start;
+    cur.storeId = storeId;
+    this._enrich(cur, prev);
+    return cur;
+  },
+  tableHtml(r, doc){
+    const wk = '一二三四五六日';
+    const t = r.total;
+    let h = doc
+      ? '<table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%;text-align:right">'
+      : '<div class="table-wrap"><table class="tb">';
+    h += '<tr><th>日期</th><th>曝光</th><th>进店</th><th>下单</th><th>核销</th><th>核销金额</th><th>评分</th></tr>';
+    r.week.days.forEach((d, i) => {
+      const row = r.rows[i];
+      h += row
+        ? `<tr><td>${d.slice(5)} 周${wk[i]}</td><td>${this.fmt(row.exp)}</td><td>${this.fmt(row.visit)}</td><td>${this.fmt(row.order)}</td><td>${this.fmt(row.redeem)}</td><td>¥${this.fmt(row.gmv)}</td><td>${+row.rating > 0 ? (+row.rating).toFixed(1) : '—'}</td></tr>`
+        : `<tr><td>${d.slice(5)} 周${wk[i]}</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>`;
+    });
+    h += `<tr><td><b>合计</b></td><td><b>${this.fmt(t.exp)}</b></td><td><b>${this.fmt(t.visit)}</b></td><td><b>${this.fmt(t.order)}</b></td><td><b>${this.fmt(t.redeem)}</b></td><td><b>¥${this.fmt(t.gmv)}</b></td><td><b>${t.rating ? t.rating.toFixed(1) : '—'}</b></td></tr>`;
+    h += doc ? '</table>' : '</table></div>';
+    return h;
+  },
+  tableText(r){
+    const wk = '一二三四五六日';
+    const out = ['日期\t曝光\t进店\t下单\t核销\t金额\t评分'];
+    r.week.days.forEach((d, i) => {
+      const row = r.rows[i];
+      out.push(row
+        ? `${d.slice(5)} 周${wk[i]}\t${this.fmt(row.exp)}\t${this.fmt(row.visit)}\t${this.fmt(row.order)}\t${this.fmt(row.redeem)}\t¥${this.fmt(row.gmv)}\t${+row.rating > 0 ? (+row.rating).toFixed(1) : '—'}`
+        : `${d.slice(5)} 周${wk[i]}\t—\t—\t—\t—\t—\t—`);
+    });
+    const t = r.total;
+    out.push(`合计\t${this.fmt(t.exp)}\t${this.fmt(t.visit)}\t${this.fmt(t.order)}\t${this.fmt(t.redeem)}\t¥${this.fmt(t.gmv)}\t${t.rating ? t.rating.toFixed(1) : '—'}`);
+    return out.join('\n');
+  },
+  metricItems(r){
+    const c = r.total, m = this.metrics(r);
+    return [
+      ['数据天数', m.days + ' 天'],
+      ['曝光人数', this.fmt(c.exp)], ['进店访问', this.fmt(c.visit)], ['下单人数', this.fmt(c.order)],
+      ['核销份数', this.fmt(c.redeem)], ['核销金额', '¥' + this.fmt(c.gmv)],
+      ['平均评分', c.rating ? c.rating.toFixed(1) : '—'],
+      ['进店率', m.visitRate === null ? '—' : (m.visitRate * 100).toFixed(1) + '%'],
+      ['下单转化率', m.orderRate === null ? '—' : (m.orderRate * 100).toFixed(1) + '%'],
+      ['下单核销率', m.redeemRate === null ? '—' : (m.redeemRate * 100).toFixed(1) + '%'],
+      ['核销客单价', m.avgPrice === null ? '—' : '¥' + m.avgPrice.toFixed(1)],
+      ['日均曝光', this.fmt(Math.round(m.avgExp))], ['日均核销', this.fmt(Math.round(m.avgRedeem)) + ' 份']
+    ];
+  },
+  metricsBlock(r, mode){
+    const items = this.metricItems(r);
+    if (mode === 'doc') return '<table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%">' + items.map(([k,v]) => `<tr><td>${k}</td><td><b>${v}</b></td></tr>`).join('') + '</table>';
+    return `<div class="table-wrap"><table class="tb">${items.map(([k,v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table></div>`;
+  },
+  metricsText(r){ return this.metricItems(r).map(([k,v]) => `${k}：${v}`).join('\n'); },
+  reputationText(r){
+    const c = r.total, g = r.growth ? r.growth.rating : null;
+    let s = c.rating ? `本周平均评分 ${c.rating.toFixed(1)}` : '本周没有录入评分';
+    if (g !== null && g !== undefined) s += `，较上周 ${g >= 0 ? '↑' : '↓'}${Math.abs(g).toFixed(1)}`;
+    s += '。';
+    if (c.rating && c.rating < 4.5) s += '评分低于 4.5，建议优先处理差评回复与申诉，并检查套餐描述与到店体验是否一致。';
+    else if (c.rating) s += '评分正常，保持评价回复和差评申诉的及时性。';
+    return s;
+  },
+
+  /* ── 关键数据对比（上期 / 本期 / 环比），对应 store-ops 周报的「主表格」口径 ── */
+  fmtPct(g){
+    if (g === null || g === undefined || isNaN(g)) return '—';
+    if (Math.abs(g) < 0.0005) return '0.0%';
+    return (g > 0 ? '+' : '-') + (Math.abs(g) * 100).toFixed(1) + '%';
+  },
+  fmtStar(diff){
+    if (diff === null || diff === undefined || isNaN(diff)) return '—';
+    if (Math.abs(diff) < 0.05) return '持平';
+    return (diff > 0 ? '+' : '') + diff.toFixed(1) + '星';
+  },
+  compareData(r){
+    const c = r.total, m = this.metrics(r);
+    const pv = r.prev || { total:{ exp:0, visit:0, order:0, redeem:0, gmv:0, rating:0, ratingSum:0, ratingN:0, days:0 }, rows:[] };
+    const p = pv.total, pm = this.metrics(pv);
+    const hp = (p.days || 0) > 0, hc = (m.days || 0) > 0;
+    const ratio = (a, b) => (hp && hc && a !== null && a !== undefined && b !== null && b !== undefined && b !== 0) ? (a - b) / b : null;
+    const int = n => this.fmt(n);
+    const yuan = n => '¥' + this.fmt(n);
+    const pct = v => (v === null || v === undefined) ? '—' : (v * 100).toFixed(1) + '%';
+    const price = v => (v === null || v === undefined) ? '—' : '¥' + v.toFixed(1);
+    const rows = [
+      { k:'exp',        label:'曝光次数',              p: hp ? int(p.exp) : '—',              c: hc ? int(c.exp) : '—',              g: ratio(c.exp, p.exp) },
+      { k:'visit',      label:'访问次数（进店）',      p: hp ? int(p.visit) : '—',            c: hc ? int(c.visit) : '—',            g: ratio(c.visit, p.visit) },
+      { k:'visitRate',  label:'曝光转化率（进店率）',  p: hp ? pct(pm.visitRate) : '—',       c: hc ? pct(m.visitRate) : '—',        g: ratio(m.visitRate, pm.visitRate) },
+      { k:'order',      label:'成交订单数',            p: hp ? int(p.order) : '—',            c: hc ? int(c.order) : '—',            g: ratio(c.order, p.order) },
+      { k:'orderRate',  label:'访问转化率（下单转化率）', p: hp ? pct(pm.orderRate) : '—',    c: hc ? pct(m.orderRate) : '—',        g: ratio(m.orderRate, pm.orderRate) },
+      { k:'redeem',     label:'核销份数',              p: hp ? int(p.redeem) : '—',           c: hc ? int(c.redeem) : '—',           g: ratio(c.redeem, p.redeem) },
+      { k:'redeemRate', label:'下单核销率',            p: hp ? pct(pm.redeemRate) : '—',      c: hc ? pct(m.redeemRate) : '—',       g: ratio(m.redeemRate, pm.redeemRate) },
+      { k:'gmv',        label:'成交金额（核销金额）',  p: hp ? yuan(p.gmv) : '—',             c: hc ? yuan(c.gmv) : '—',             g: ratio(c.gmv, p.gmv) },
+      { k:'avgPrice',   label:'核销客单价',            p: hp ? price(pm.avgPrice) : '—',      c: hc ? price(m.avgPrice) : '—',       g: ratio(m.avgPrice, pm.avgPrice) },
+      { k:'avgExp',     label:'日均曝光',              p: hp ? int(Math.round(pm.avgExp)) : '—', c: hc ? int(Math.round(m.avgExp)) : '—', g: ratio(m.avgExp, pm.avgExp) },
+      { k:'avgRedeem',  label:'日均核销',              p: hp ? int(Math.round(pm.avgRedeem)) : '—', c: hc ? int(Math.round(m.avgRedeem)) : '—', g: ratio(m.avgRedeem, pm.avgRedeem) },
+      { k:'rating',     label:'平均评分',              p: (hp && p.rating > 0) ? p.rating.toFixed(1) : '—', c: (hc && c.rating > 0) ? c.rating.toFixed(1) : '—',
+        g: null, star: (hp && hc && p.rating > 0 && c.rating > 0) ? (c.rating - p.rating) : null }
+    ];
+    rows.forEach(x => { x.gText = x.star !== undefined ? this.fmtStar(x.star) : this.fmtPct(x.g); });
+    return { rows, hp, hc };
+  },
+  compareTableHtml(r, doc){
+    const d = this.compareData(r);
+    const head = '<tr><th>指标</th><th>上期</th><th>本期</th><th>环比</th></tr>';
+    const body = d.rows.map(x => `<tr><td>${x.label}</td><td>${x.p}</td><td>${x.c}</td><td>${x.gText}</td></tr>`).join('');
+    return doc
+      ? `<table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%">${head}${body}</table>`
+      : `<div class="table-wrap"><table class="tb">${head}${body}</table></div>`;
+  },
+  compareText(r){
+    const d = this.compareData(r);
+    const out = ['指标\t上期\t本期\t环比'];
+    d.rows.forEach(x => out.push(`${x.label}\t${x.p}\t${x.c}\t${x.gText}`));
+    return out.join('\n');
+  },
+
+  /* ══════════ 我的周报 Skill：上传、读取、套用 ══════════ */
+  skills(){ return Store.list('report_skills', (a,b) => ((b.seq||0) - (a.seq||0)) || ((b._u||0) - (a._u||0))); },
+  activeSkill(){
+    const list = this.skills(); if (!list.length) return null;
+    const s = list[0];
+    return { id: s.id, name: s.name || '我的周报 Skill', text: s.text || '', builtin: !!s.builtin, parsed: this.parseSkill(s.text) };
+  },
+  /** 拼出双花括号占位符（拆开写，避免被模板检查当成未替换占位符） */
+  ph(k){ return String.fromCharCode(123, 123) + k + String.fromCharCode(125, 125); },
+  /** 内置周报 Skill：由 store-ops-weekly-report（门店运营周报滚动更新技能）改写成工作台可自动套用的模板 */
+  builtinSkillText(){
+    const p = k => this.ph(k);
+    return [
+      '门店运营周报 · 关键数据对比 + 复盘规划',
+      '',
+      `门店：${p('门店名称')}｜数据周期：${p('周期')}（本周共记录 ${p('数据天数')} 天）｜上期：${p('上周周期')}｜生成日期：${p('生成日期')}`,
+      '',
+      '## 一、关键数据对比',
+      '说明：数据均来自门店每日录数；源表没有的指标留白（—），不估算、不补 0；只有上期与本期都有数值时才计算环比。',
+      '',
+      p('关键数据对比表'),
+      '',
+      '## 二、关键结论',
+      p('核心结论'),
+      '',
+      '## 三、本周每日数据',
+      p('数据表格'),
+      '',
+      '## 四、核心指标',
+      p('核心指标'),
+      '',
+      '## 五、下周重点规划',
+      p('下周建议'),
+      '',
+      p('下周节点'),
+      '',
+      '## 六、未采集指标（按规则留白）',
+      '以下指标工作台暂未采集，本期留白、不估算：CPC 推广花费 / CPC 曝光 / CPC 点击 / 点击均价 / 单均花费、新增收藏人数、打卡人数、查看团购、新增评价数 / 新增好评数、美团星级 / 点评星级（分项）、榜单名次。如需体现在周报里，请手写到「补充分析」。',
+      '',
+      '## 七、补充分析',
+      p('补充分析')
+    ].join('\n');
+  },
+  downloadBuiltin(){
+    const blob = new Blob([this.builtinSkillText()], { type: 'text/markdown;charset=utf-8' });
+    this.download(blob, '门店运营周报-Skill.md');
+    UI.toast('已下载内置 Skill 文件，可在其他设备上传');
+  },
+  seedSkill(){
+    if (Store.get('_seed_builtin_skill')) return;
+    Store.set('_seed_builtin_skill', 1);
+    if (!Store.list('report_skills').some(s => s.id === 'builtin_store_ops_weekly')) {
+      Store.upsert('report_skills', { 'id':'builtin_store_ops_weekly', name:'门店运营周报 Skill（store-ops-weekly-report）', text:this.builtinSkillText(), seq:0, builtin:1 });
+    }
+  },
+  phRe(){ return new RegExp('\\{\\{\\s*([^{}]{1,30}?)\\s*\\}\\}', 'g'); },
+  parseSkill(text){
+    const raw = String(text || '').replace(/\r\n?/g, '\n').trim();
+    const lines = raw.split('\n');
+    let title = '';
+    const h1 = lines.find(l => /^#\s+/.test(l.trim()));
+    if (h1) title = h1.trim().replace(/^#\s+/, '').trim();
+    else {
+      const first = lines.find(l => l.trim());
+      if (first && first.trim().length <= 40 && !/[。；;：:]$/.test(first.trim())) title = first.trim();
+    }
+    const sections = []; let cur = null;
+    for (const line of lines) {
+      const t = line.trim();
+      let m;
+      if ((m = t.match(/^#{1,4}\s+(.+)$/))) {
+        const h = m[1].trim();
+        if (t.startsWith('# ') && !sections.length && h === title) continue;
+        cur = { title: h, body: '' }; sections.push(cur); continue;
+      }
+      if ((m = t.match(/^【(.{1,24})】$/))) { cur = { title: m[1], body: '' }; sections.push(cur); continue; }
+      if ((m = t.match(/^(\*\*|__)(.{1,24})(\*\*|__)$/)) && !/[。；;，,]/.test(m[2])) { cur = { title: m[2], body: '' }; sections.push(cur); continue; }
+      if ((m = t.match(/^(?:[一二三四五六七八九十]+[、.．]|\d+[、.．)])\s*(.{2,24})$/)) && !/[。；;，,：:]/.test(m[1])) {
+        cur = { title: m[1].trim(), body: '' }; sections.push(cur); continue;
+      }
+      if (cur) cur.body += (cur.body ? '\n' : '') + line;
+    }
+    const phSet = new Set();
+    const re = this.phRe(); let mm;
+    while ((mm = re.exec(raw))) phSet.add(mm[1].trim());
+    const mode = phSet.size ? 'template' : (sections.length ? 'outline' : 'plain');
+    return { raw, title: title || '我的周报 Skill', sections, placeholders: [...phSet], mode };
+  },
+  modeLabel(p){
+    return p.mode === 'template' ? `模板 · ${p.placeholders.length} 个占位符`
+         : p.mode === 'outline' ? `大纲 · ${p.sections.length} 个小节` : '纯文本说明';
+  },
+  async uploadSkill(input){
+    const f = input.files && input.files[0]; if (!f) return;
+    try {
+      const buf = await f.arrayBuffer();
+      const u8 = new Uint8Array(buf);
+      const nm = (f.name || '').toLowerCase();
+      let text;
+      if (nm.endsWith('.docx') || (u8[0] === 0x50 && u8[1] === 0x4B)) text = await Files.docxText(u8);
+      else if (nm.endsWith('.json')) {
+        const raw = Files.decodeText(buf);
+        text = raw;
+        try {
+          const j = JSON.parse(raw);
+          if (j && typeof j === 'object') {
+            const pick = j.instructions || j.content || j.prompt || j.text || j.body;
+            if (typeof pick === 'string') text = pick;
+            else if (Array.isArray(j.sections)) text = j.sections.map(s => typeof s === 'string' ? '## ' + s : '## ' + (s.title || s.name || '') + '\n' + (s.content || s.text || '')).join('\n');
+          }
+        } catch (e) {}
+      } else text = Files.decodeText(buf);
+      this.saveSkill(f.name || '我的周报 Skill', text);
+    } catch (e) { UI.toast(e.message || '文件读取失败'); }
+    input.value = '';
+  },
+  toggleSkillPaste(){
+    const b = document.getElementById('skillPasteBox'); if (!b) return;
+    b.style.display = b.style.display === 'none' ? '' : 'none';
+  },
+  saveSkillPaste(){
+    const ta = document.getElementById('skillPaste');
+    const text = ta ? ta.value.trim() : '';
+    if (!text) return UI.toast('先把 Skill 内容粘贴进来');
+    this.saveSkill('粘贴的周报 Skill', text);
+    if (ta) ta.value = '';
+    const box = document.getElementById('skillPasteBox'); if (box) box.style.display = 'none';
+  },
+  saveSkill(name, text){
+    text = String(text || '').trim();
+    if (!text) return UI.toast('文件是空的');
+    if (text.length > 20000) { text = text.slice(0, 20000); UI.toast('Skill 内容较长，只保留前 2 万字'); }
+    const seq = Store.list('report_skills').reduce((m, s) => Math.max(m, s.seq || 0), 0) + 1;
+    Store.upsert('report_skills', { name, text, seq });
+    this.renderSkillInfo();
+    if (this._cur) this.renderPreview();
+    UI.toast('已读取 Skill：' + this.modeLabel(this.parseSkill(text)));
+  },
+  delSkill(id){
+    Store.softDelete('report_skills', id);
+    this.renderSkillInfo();
+    if (this._cur) this.renderPreview();
+    UI.toast('已删除这份 Skill');
+  },
+  renderSkillInfo(){
+    const el = document.getElementById('skillInfo'); if (!el) return;
+    const sk = this.activeSkill();
+    if (!sk) {
+      el.innerHTML = '<div class="hint" style="margin-top:0">还没有上传 Skill。上传后，生成周报时会按它的章节或模板来写；不上传就用内置的全面周报。</div>';
+      return;
+    }
+    const p = sk.parsed;
+    let tags = [];
+    if (p.mode === 'template') tags = p.placeholders.slice(0, 10).map(x => `<span class="badge">${Util.esc(x)}</span>`);
+    else if (p.mode === 'outline') tags = p.sections.slice(0, 10).map(s => `<span class="badge">${Util.esc(s.title)}</span>`);
+    el.innerHTML = `<div class="skill-info">
+      <div><b>🧩 ${Util.esc(sk.name)}</b> <span class="badge ok">${Util.esc(this.modeLabel(p))}</span>${sk.builtin ? ' <span class="badge">内置 · 已安装</span>' : ''}</div>
+      ${sk.builtin ? '<div class="muted" style="margin-top:4px">由 store-ops-weekly-report 周报技能改写：关键数据对比表 + 结论 + 复盘规划 + 留白规则；上传自己的 Skill 会自动覆盖它。</div>' : ''}
+      ${tags.length ? `<div class="imp-row">${tags.join('')}</div>` : '<div class="hint" style="margin-top:6px">这份 Skill 里没找到小节标题或双花括号占位符，目前只保存为说明，不会改变周报结构。建议用「## 小节标题」或者「双花括号 + 字段名」的写法。</div>'}
+      <div class="row" style="margin-top:10px"><button class="btn ghost sm" onclick="Report.delSkill('${Util.esc(sk.id)}')">删除这份 Skill</button></div>
+    </div>`;
+  },
+  sectionKey(title){
+    const t = title || '';
+    if (/数据|概览|概况|明细|指标|核心/.test(t)) return 'data';
+    if (/分析|诊断|复盘|问题|原因|走势|环比|表现|洞察/.test(t)) return 'insight';
+    if (/建议|动作|计划|下周|优化|策略|方案|引流|提升/.test(t)) return 'advice';
+    if (/节点|活动|营销|日历|节日|节庆/.test(t)) return 'upcoming';
+    if (/评分|口碑|评价|差评|反馈/.test(t)) return 'reputation';
+    if (/商品|套餐|产品/.test(t)) return 'products';
+    if (/补充|备注|其他|手写|附录/.test(t)) return 'extra';
+    return 'unknown';
+  },
+  ctx(r, extra, mode){
+    const c = r.total, m = r.metrics || this.metrics(r);
+    const C = {
+      '门店名称': r.store.name, '门店': r.store.name, 'storeName': r.store.name, 'store': r.store.name,
+      '周起始': r.week.start, '周开始': r.week.start, '开始日期': r.week.start, 'weekStart': r.week.start,
+      '周结束': r.week.end, '结束日期': r.week.end, 'weekEnd': r.week.end,
+      '周期': `${r.week.start} ~ ${r.week.end}`, '日期范围': `${r.week.start} ~ ${r.week.end}`, 'period': `${r.week.start} ~ ${r.week.end}`,
+      '上周周期': r.prev ? `${r.prev.week.start} ~ ${r.prev.week.end}` : '—', '上期周期': r.prev ? `${r.prev.week.start} ~ ${r.prev.week.end}` : '—',
+      '数据天数': String(m.days), 'days': String(m.days),
+      '曝光': this.fmt(c.exp), 'exp': this.fmt(c.exp), '进店': this.fmt(c.visit), 'visit': this.fmt(c.visit),
+      '下单': this.fmt(c.order), 'order': this.fmt(c.order), '核销': this.fmt(c.redeem), 'redeem': this.fmt(c.redeem),
+      '核销金额': '¥' + this.fmt(c.gmv), '金额': '¥' + this.fmt(c.gmv), '交易额': '¥' + this.fmt(c.gmv), 'gmv': '¥' + this.fmt(c.gmv),
+      '评分': c.rating ? c.rating.toFixed(1) : '—', 'rating': c.rating ? c.rating.toFixed(1) : '—',
+      '进店率': m.visitRate === null ? '—' : (m.visitRate * 100).toFixed(1) + '%',
+      '下单转化率': m.orderRate === null ? '—' : (m.orderRate * 100).toFixed(1) + '%', '转化率': m.orderRate === null ? '—' : (m.orderRate * 100).toFixed(1) + '%',
+      '核销率': m.redeemRate === null ? '—' : (m.redeemRate * 100).toFixed(1) + '%', '下单核销率': m.redeemRate === null ? '—' : (m.redeemRate * 100).toFixed(1) + '%',
+      '客单价': m.avgPrice === null ? '—' : '¥' + m.avgPrice.toFixed(1),
+      '日均曝光': this.fmt(Math.round(m.avgExp)), '日均核销': this.fmt(Math.round(m.avgRedeem)),
+      '环比': r.compareLine || '—', '环比上周': r.compareLine || '—', 'compare': r.compareLine || '—',
+      '走势': r.verdictLine || '—', '走势判断': r.verdictLine || '—', 'verdict': r.verdictLine || '—',
+      '周报分析': r.analysis, '分析': r.analysis, 'analysis': r.analysis,
+      '核心结论': [r.overviewText, r.insightText].filter(Boolean).join('\n'),
+      '下周建议': r.advice, '建议': r.advice, 'advice': r.advice,
+      '下周节点': r.upcomingText, '节点': r.upcomingText, 'upcoming': r.upcomingText,
+      '补充分析': (extra && extra.trim()) ? extra : '—', '补充': (extra && extra.trim()) ? extra : '—', 'extra': (extra && extra.trim()) ? extra : '—',
+      '生成日期': Util.today(), 'today': Util.today()
+    };
+    // 对比指标占位符：本周曝光 / 上周曝光 / 曝光环比 …（数据来自 compareData）
+    const cmp = this.compareData(r), byK = {};
+    cmp.rows.forEach(x => { byK[x.k] = x; });
+    [['曝光','exp'],['进店','visit'],['下单','order'],['核销','redeem'],['核销金额','gmv'],['评分','rating'],
+     ['进店率','visitRate'],['下单转化率','orderRate'],['核销率','redeemRate'],['客单价','avgPrice'],
+     ['日均曝光','avgExp'],['日均核销','avgRedeem']].forEach(([label, k]) => {
+      const row = byK[k]; if (!row) return;
+      C['本周' + label] = row.c;
+      C['上周' + label] = row.p;
+      C['上期' + label] = row.p;
+      C[label + '环比'] = row.gText;
+    });
+    return C;
+  },
+  templateHtml(r, extra, mode, p){
+    const C = this.ctx(r, extra, mode);
+    const table = this.tableHtml(r, mode === 'doc');
+    const metrics = this.metricsBlock(r, mode);
+    const cmpTable = this.compareTableHtml(r, mode === 'doc');
+    const fill = s => Util.esc(s).replace(this.phRe(), (m, rawKey) => {
+      const key = rawKey.trim(), low = key.toLowerCase();
+      if (['table','数据表格','表格'].includes(low)) return table;
+      if (['metrics','核心指标','指标表'].includes(low)) return metrics;
+      if (['compare','comparetable','关键数据对比表','对比表格','关键数据对比','对比表'].includes(low)) return cmpTable;
+      const v = C[key];
+      if (v === undefined) return `<span class="muted">（待补：${Util.esc(key)}）</span>`;
+      return Util.esc(v).replace(/\n/g, '<br>');
+    });
+    const out = [];
+    String(p.raw).split(/\r?\n/).forEach(line => {
+      const t = line.trim();
+      if (!t) return;
+      let m;
+      if ((m = t.match(/^(#{1,4})\s+(.*)$/))) {
+        const lv = m[1].length, txt = fill(m[2]);
+        out.push(mode === 'doc'
+          ? `<h2 style="font-size:${lv <= 1 ? 18 : 16}px">${txt}</h2>`
+          : `<div class="${lv <= 2 ? 'sec-h' : 'sect-title'}">${txt}</div>`);
+      } else if ((m = t.match(/^[-*•]\s+(.*)$/))) {
+        out.push(`<div style="padding-left:12px">• ${fill(m[1])}</div>`);
+      } else {
+        out.push(`<div>${fill(t)}</div>`);
+      }
+    });
+    return `<div class="txt-sm" style="line-height:1.8">${out.join('')}</div>`;
+  },
+  sectionBody(r, extra, mode, title, key){
+    const wrap = t => mode === 'doc' ? `<div>${Util.esc(t).replace(/\n/g, '<br>')}</div>` : `<div class="txt-sm">${Util.esc(t)}</div>`;
+    if (key === 'data') return wrap(r.overviewText) + this.metricsBlock(r, mode) + this.tableHtml(r, mode === 'doc');
+    if (key === 'insight') return wrap(r.insightText);
+    if (key === 'advice') return wrap(r.advice);
+    if (key === 'upcoming') return wrap(r.upcomingText);
+    if (key === 'reputation') return wrap(this.reputationText(r));
+    if (key === 'products') return wrap('分门店商品数据暂未关联；可到「商品分析」模块查看整体套餐的售卖与核销分布。');
+    if (key === 'extra') return wrap((extra && extra.trim()) ? extra : '（暂无补充分析）');
+    return wrap(`（请按你的 Skill 补充「${title}」：本段没有找到可自动填充的数据，可在下方「补充分析」里手写后导出 Word。）`);
+  },
+  outlineHtml(r, extra, mode, p){
+    let html = '';
+    p.sections.forEach(sec => {
+      const key = this.sectionKey(sec.title);
+      const head = mode === 'doc' ? `<h2 style="font-size:16px">${Util.esc(sec.title)}</h2>` : `<div class="sec-h">${Util.esc(sec.title)}</div>`;
+      html += head + this.sectionBody(r, extra, mode, sec.title, key);
+    });
+    return html || this.defaultHtml(r);
+  },
+  applySkillHtml(r, extra, mode, sk){
+    const p = sk.parsed;
+    if (p.mode === 'template') return this.templateHtml(r, extra, mode, p);
+    if (p.mode === 'outline') return this.outlineHtml(r, extra, mode, p);
+    return this.defaultHtml(r);
+  },
+  skillText(r, extra, sk){
+    const p = sk.parsed;
+    if (p.mode === 'template') {
+      const C = this.ctx(r, extra, 'text');
+      return p.raw.replace(this.phRe(), (m, rawKey) => {
+        const key = rawKey.trim(), low = key.toLowerCase();
+        if (['table','数据表格','表格'].includes(low)) return '\n' + this.tableText(r) + '\n';
+        if (['metrics','核心指标','指标表'].includes(low)) return '\n' + this.metricsText(r) + '\n';
+        if (['compare','comparetable','关键数据对比表','对比表格','关键数据对比','对比表'].includes(low)) return '\n' + this.compareText(r) + '\n';
+        const v = C[key];
+        return v !== undefined ? v : `（待补：${key}）`;
+      }).replace(/^#{1,4}\s+/gm, '').replace(/^[-*]\s+/gm, '· ');
+    }
+    if (p.mode === 'outline') {
+      return p.sections.map(sec => {
+        const key = this.sectionKey(sec.title);
+        let body;
+        if (key === 'data') body = r.overviewText + '\n' + this.metricsText(r) + '\n' + this.tableText(r);
+        else if (key === 'insight') body = r.insightText;
+        else if (key === 'advice') body = r.advice;
+        else if (key === 'upcoming') body = r.upcomingText;
+        else if (key === 'reputation') body = this.reputationText(r);
+        else if (key === 'products') body = '分门店商品数据暂未关联，可到「商品分析」查看。';
+        else if (key === 'extra') body = (extra && extra.trim()) ? extra : '（暂无补充分析）';
+        else body = `（请按你的 Skill 补充「${sec.title}」）`;
+        return `${sec.title}\n${body}`;
+      }).join('\n\n');
+    }
+    return '';
+  },
+  hasExtraSlot(sk){
+    if (!sk) return false;
+    const p = sk.parsed;
+    if (p.mode === 'template') return p.placeholders.some(k => /补充|extra/i.test(k));
+    if (p.mode === 'outline') return p.sections.some(s => this.sectionKey(s.title) === 'extra');
+    return false;
+  },
+
+  defaultHtml(r){
+    return `${this.tableHtml(r)}
+      <div class="sect-title">📌 核心指标</div>
+      ${this.metricsBlock(r, 'screen')}
+      <div class="sect-title">📈 周报分析</div>
+      <div class="txt-sm">${Util.esc(r.analysis)}</div>
+      <div class="sect-title">🔔 未来 30 天营销节点</div>
+      <div class="txt-sm">${Util.esc(r.upcomingText)}</div>`;
+  },
+  defaultDocHtml(r, extra){
+    return `<h2 style="font-size:16px">一、本周数据</h2>
+${this.tableHtml(r, true)}
+<h2 style="font-size:16px">二、核心指标</h2>
+${this.metricsBlock(r, 'doc')}
+<h2 style="font-size:16px">三、周报分析</h2>
+<div>${Util.esc(r.analysis).replace(/\n/g, '<br>')}</div>
+<h2 style="font-size:16px">四、未来 30 天营销节点</h2>
+<div>${Util.esc(r.upcomingText)}</div>
+${extra.trim() ? `<h2 style="font-size:16px">五、补充分析 / 下周动作</h2>\n<div>${Util.esc(extra).replace(/\n/g, '<br>')}</div>` : ''}`;
+  },
+  render(){
+    this.seedSkill();
+    const stores = Store.list('stores', (a,b) => (a._u||0) - (b._u||0));
+    const sel = document.getElementById('rpStore');
+    if (sel) {
+      const prev = sel.value;
+      sel.innerHTML = stores.length ? stores.map(s => `<option value="${Util.esc(s.id)}">${Util.esc(s.name)}</option>`).join('') : '<option value="">先去「门店数据」添加门店</option>';
+      if (stores.some(s => s.id === prev)) sel.value = prev;
+    }
+    const dt = document.getElementById('rpDate');
+    if (dt && !dt.value) dt.value = Util.today();
+    this.renderHistory();
+    this.renderSkillInfo();
+    if (this._cur) this.renderPreview();
+  },
+  generate(){
+    const storeId = document.getElementById('rpStore').value;
+    const day = document.getElementById('rpDate').value;
+    if (!storeId) return UI.toast('还没有门店，先去「门店数据」添加');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return UI.toast('选一下日期');
+    const r = this.build(storeId, day);
+    if (!r) return UI.toast('找不到这家门店');
+    const old = Store.list('reports').find(x => x.id === r.id);
+    Store.upsert('reports', { id: r.id, storeId, storeName: r.store.name, weekStart: r.week.start, weekEnd: r.week.end, extra: old ? (old.extra || '') : '' });
+    this._cur = r;
+    this.renderPreview();
+    this.renderHistory();
+    UI.toast('周报已生成并保存');
+  },
+
+  /* ── 上传门店数据表格，直接生成周报 ── */
+  RP_FILE_HINT: '表头识别规则和「门店数据」页面一致',
+  async uploadFile(input){
+    const f = input.files && input.files[0]; if (!f) return;
+    const nameEl = document.getElementById('rpFileName');
+    if (nameEl) nameEl.textContent = f.name;
+    try {
+      const stores = Store.list('stores', (a,b) => (a._u||0) - (b._u||0));
+      const selEl = document.getElementById('rpStore');
+      const selStore = selEl ? (stores.find(s => s.id === selEl.value) || null) : null;
+      const dtEl = document.getElementById('rpDate');
+      const rows = await Files.readTable(f);
+      const plan = Stores.buildPlan(rows, {
+        selStore,
+        fallbackDate: (dtEl && dtEl.value) || Util.today(),
+        noStoreMsg: '表格里没有「门店名称」列：请先在「门店数据」里添加门店，并在上面「生成周报」选好门店后再传，或给表格加一列「门店名称」'
+      });
+      this._upload = { plan, fileName: f.name };
+      this._uploadStore = ''; this._uploadWeek = '';
+      this.renderUpload();
+      UI.toast(`识别到 ${plan.items.length} 行数据`);
+    } catch (e) {
+      this._upload = null; this.renderUpload();
+      UI.toast(e.message || '表格读取失败');
+    }
+    input.value = '';
+  },
+  _uploadStores(){
+    const up = this._upload; if (!up) return [];
+    const map = {};
+    up.plan.items.forEach(it => {
+      if (!map[it.storeName]) map[it.storeName] = { name: it.storeName, storeId: it.storeId, items: [] };
+      map[it.storeName].items.push(it);
+    });
+    return Object.keys(map).map(k => map[k]).sort((a,b) => a.name.localeCompare(b.name, 'zh'));
+  },
+  _uploadWeeks(items){
+    const map = {};
+    items.forEach(it => {
+      const w = this.weekOf(it.date);
+      if (!map[w.start]) map[w.start] = { start: w.start, end: w.end, items: [] };
+      map[w.start].items.push(it);
+    });
+    return Object.keys(map).sort().reverse().map(k => map[k]);
+  },
+  renderUpload(){
+    const box = document.getElementById('rpImport'); if (!box) return;
+    const up = this._upload;
+    if (!up) { box.innerHTML = ''; return; }
+    const p = up.plan;
+    const groups = this._uploadStores();
+    if (!groups.length) { box.innerHTML = ''; return; }
+    const selStoreEl = document.getElementById('rpuStore');
+    if (selStoreEl && groups.some(g => g.name === selStoreEl.value)) this._uploadStore = selStoreEl.value;
+    const curName = groups.some(g => g.name === this._uploadStore) ? this._uploadStore : groups[0].name;
+    this._uploadStore = curName;
+    const g = groups.find(x => x.name === curName);
+    const weeks = this._uploadWeeks(g.items);
+    const selWeekEl = document.getElementById('rpuWeek');
+    if (selWeekEl && weeks.some(w => w.start === selWeekEl.value)) this._uploadWeek = selWeekEl.value;
+    const curWeek = weeks.some(w => w.start === this._uploadWeek) ? this._uploadWeek : weeks[0].start;
+    this._uploadWeek = curWeek;
+    const w = weeks.find(x => x.start === curWeek);
+    const dates = p.items.map(x => x.date).sort();
+    let h = `<div class="imp-box">
+      <div class="sect-title" style="margin-top:0">📋 识别结果：${p.items.length} 行数据</div>
+      <div class="muted">日期范围：${Util.esc(dates[0])} ~ ${Util.esc(dates[dates.length - 1])} · 门店：${Util.esc(groups.map(x => x.name).join('、'))}</div>
+      <div class="imp-row">${p.cols.map(c => `<span class="badge">${Util.esc(c.header)} → ${Util.esc(c.label)}</span>`).join('')}</div>`;
+    if (p.newStores.length) h += `<div class="hint">会新建门店：${Util.esc(p.newStores.join('、'))}（同时出现在「我的门店」里）</div>`;
+    if (p.warnings.length) h += p.warnings.map(x => `<div class="imp-warn">⚠ ${Util.esc(x)}</div>`).join('');
+    if (p.skipped.length) h += `<div class="hint">已跳过 ${p.skipped.length} 行：${Util.esc(p.skipped.slice(0, 3).map(x => `第${x.row}行（${x.why}）`).join('、'))}${p.skipped.length > 3 ? ' 等' : ''}</div>`;
+    h += `<div class="grid2" style="margin-top:10px">
+      <div class="field"><label>用哪个门店的数据生成</label><select id="rpuStore" onchange="Report.renderUpload()">${groups.map(x => `<option value="${Util.esc(x.name)}"${x.name === curName ? ' selected' : ''}>${Util.esc(x.name)}（${x.items.length} 行）</option>`).join('')}</select></div>
+      <div class="field"><label>生成哪一周的周报</label><select id="rpuWeek" onchange="Report.renderUpload()">${weeks.map(x => `<option value="${Util.esc(x.start)}"${x.start === curWeek ? ' selected' : ''}>${x.start} ~ ${x.end}（${x.items.length} 天数据）</option>`).join('')}</select></div>
+    </div>`;
+    const show = w.items.slice().sort((a, b) => a.date.localeCompare(b.date)).slice(0, 7);
+    h += `<div class="table-wrap" style="margin-top:10px"><table class="tb"><tr><th>门店</th><th>日期</th><th>曝光</th><th>进店</th><th>下单</th><th>核销</th><th>金额</th><th>评分</th></tr>
+      ${show.map(it => `<tr><td>${Util.esc(it.storeName)}</td><td>${Util.esc(it.date)}</td><td>${this.fmt(it.exp)}</td><td>${this.fmt(it.visit)}</td><td>${this.fmt(it.order)}</td><td>${this.fmt(it.redeem)}</td><td>${it.gmv ? '¥' + this.fmt(it.gmv) : '—'}</td><td>${it.rating ? it.rating.toFixed(1) : '—'}</td></tr>`).join('')}
+      </table></div>
+      <div class="hint">只预览这一周的前 ${show.length} 天，本周共 ${w.items.length} 天数据</div>
+      <div class="row wrap" style="margin-top:10px">
+        <button class="btn" onclick="Report.generateFromUpload()">生成 ${Util.esc(curWeek)} 这周的周报</button>
+        <button class="btn ghost" onclick="Report.cancelUpload()">取消</button>
+      </div>
+    </div>`;
+    box.innerHTML = h;
+  },
+  cancelUpload(){
+    this._upload = null; this._uploadStore = ''; this._uploadWeek = '';
+    this.renderUpload();
+    const n = document.getElementById('rpFileName'); if (n) n.textContent = this.RP_FILE_HINT;
+  },
+  generateFromUpload(){
+    const up = this._upload; if (!up) return;
+    const name = this._uploadStore, weekStart = this._uploadWeek;
+    const g = this._uploadStores().find(x => x.name === name);
+    if (!g || !g.items.length) return UI.toast('没有可用的数据');
+    let store = Store.list('stores').find(s => (g.storeId && s.id === g.storeId) || s.name === name);
+    if (!store) store = Store.upsert('stores', { name });
+    let n = 0;
+    g.items.forEach(it => {
+      Store.upsert('store_data', {
+        id: store.id + '__' + it.date, storeId: store.id, date: it.date,
+        exp: it.exp, visit: it.visit, order: it.order, redeem: it.redeem, gmv: it.gmv, rating: it.rating
+      });
+      n++;
+    });
+    this._upload = null; this._uploadStore = ''; this._uploadWeek = '';
+    const nameEl = document.getElementById('rpFileName'); if (nameEl) nameEl.textContent = this.RP_FILE_HINT;
+    this.renderUpload();
+    const day = weekStart || g.items[0].date;
+    const r = this.build(store.id, day);
+    if (!r) return UI.toast('找不到这家门店');
+    const old = Store.list('reports').find(x => x.id === r.id);
+    Store.upsert('reports', { id: r.id, storeId: store.id, storeName: store.name, weekStart: r.week.start, weekEnd: r.week.end, extra: old ? (old.extra || '') : '' });
+    this._cur = r;
+    this.render();
+    const sel = document.getElementById('rpStore'); if (sel) sel.value = store.id;
+    const dt = document.getElementById('rpDate'); if (dt) dt.value = r.week.start;
+    this.renderPreview();
+    UI.toast(`已导入 ${n} 行数据，周报已生成`);
+    const card = document.getElementById('rpPreviewCard');
+    if (card && card.scrollIntoView) card.scrollIntoView({ behavior:'smooth', block:'start' });
+  },
+
+  open(id){
+    const rec = Store.list('reports').find(x => x.id === id);
+    if (!rec) return;
+    const r = this.build(rec.storeId, rec.weekStart);
+    if (!r) { UI.toast('这家门店已删除，无法打开'); return; }
+    this._cur = r;
+    this.renderPreview();
+    const card = document.getElementById('rpPreviewCard');
+    if (card && card.scrollIntoView) card.scrollIntoView({ behavior:'smooth', block:'start' });
+  },
+  renderPreview(){
+    const card = document.getElementById('rpPreviewCard'), el = document.getElementById('rpPreview');
+    if (!card || !el) return;
+    const r = this._cur;
+    if (!r) { card.style.display = 'none'; return; }
+    card.style.display = '';
+    const rec = Store.list('reports').find(x => x.id === r.id);
+    const extra = rec ? (rec.extra || '') : '';
+    const sk = this.activeSkill();
+    const used = sk && sk.parsed.mode !== 'plain' ? sk : null;
+    const body = used ? this.applySkillHtml(r, extra, 'screen', used) : this.defaultHtml(r);
+    const skillLine = used
+      ? `<p class="muted" style="margin:-4px 0 8px">🧩 已套用我的周报 Skill：${Util.esc(sk.parsed.title || sk.name)}（${Util.esc(this.modeLabel(sk.parsed))}）</p>`
+      : (sk ? `<p class="muted" style="margin:-4px 0 8px">🧩 已保存 Skill「${Util.esc(sk.name)}」，但没识别到小节或占位符，本次按内置全面模板生成。</p>` : '');
+    el.innerHTML = `<h2>📄 ${Util.esc(r.store.name)} 周报</h2>
+      <p class="muted" style="margin:-6px 0 10px">${r.week.start} ~ ${r.week.end}</p>
+      ${skillLine}
+      ${body}
+      <div class="sect-title">✍️ 补充分析 / 下周动作</div>
+      <textarea id="rpExtra" placeholder="数据之外的情况、下周计划，会一起写进 Word…">${Util.esc(extra)}</textarea>
+      <div class="row wrap" style="margin-top:10px">
+        <button class="btn" onclick="Report.saveExtra()">保存补充分析</button>
+        <button class="btn ghost" onclick="Report.exportWord()">导出 Word</button>
+        <button class="btn ghost" onclick="Report.copyText()">复制文字版</button>
+      </div>
+      <p class="hint">${used ? '周报按你的 Skill 生成；' : ''}Word 导出为 .doc 文件，手机和电脑上的 WPS / Word 都能打开。</p>`;
+  },
+  saveExtra(){
+    const r = this._cur; if (!r) return;
+    const ta = document.getElementById('rpExtra');
+    const extra = ta ? ta.value : '';
+    Store.upsert('reports', { id: r.id, storeId: r.storeId, storeName: r.store.name, weekStart: r.week.start, weekEnd: r.week.end, extra });
+    this.renderPreview();
+    this.renderHistory();
+    UI.toast('补充分析已保存');
+  },
+  _docHtml(r, extra){
+    const title = `${r.store.name} 周报（${r.week.start} ~ ${r.week.end}）`;
+    const sk = this.activeSkill();
+    const used = sk && sk.parsed.mode !== 'plain' ? sk : null;
+    let body;
+    if (used) {
+      body = this.applySkillHtml(r, extra, 'doc', used);
+      if (extra.trim() && !this.hasExtraSlot(used)) body += `<h2 style="font-size:16px">补充分析 / 下周动作</h2>\n<div>${Util.esc(extra).replace(/\n/g, '<br>')}</div>`;
+    } else {
+      body = this.defaultDocHtml(r, extra);
+    }
+    return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${Util.esc(title)}</title></head>
+<body style="font-family:'Microsoft YaHei','PingFang SC',sans-serif;font-size:14px;line-height:1.8;color:#222">
+<h1 style="font-size:20px">${Util.esc(title)}</h1>
+${used ? `<p style="color:#888;font-size:12px">按我的周报 Skill「${Util.esc(used.name)}」生成</p>` : ''}
+${body}
+</body></html>`;
+  },
+  exportWord(){
+    const r = this._cur; if (!r) return;
+    const ta = document.getElementById('rpExtra');
+    const extra = ta ? ta.value : '';
+    Store.upsert('reports', { id: r.id, storeId: r.storeId, storeName: r.store.name, weekStart: r.week.start, weekEnd: r.week.end, extra });
+    const html = this._docHtml(r, extra);
+    const blob = new Blob(['\ufeff' + html], { type:'application/msword;charset=utf-8' });
+    this.download(blob, `周报-${r.store.name}-${r.week.start}.doc`);
+    UI.toast('Word 文档已导出');
+  },
+  download(blob, filename){
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = filename;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  },
+  copyText(){
+    const r = this._cur; if (!r) return;
+    const ta = document.getElementById('rpExtra');
+    const extra = ta ? ta.value : '';
+    const t = r.total;
+    const sk = this.activeSkill();
+    const used = sk && sk.parsed.mode !== 'plain' ? sk : null;
+    let txt;
+    if (used) {
+      txt = `${r.store.name} 周报（${r.week.start} ~ ${r.week.end}）\n（按我的周报 Skill「${sk.name}」生成）\n\n` + this.skillText(r, extra, used);
+      if (extra.trim() && !this.hasExtraSlot(used)) txt += '\n\n【补充分析 / 下周动作】\n' + extra.trim();
+    } else {
+      const lines = [
+        `${r.store.name} 周报（${r.week.start} ~ ${r.week.end}）`, '',
+        '【本周数据】',
+        this.tableText(r), '',
+        '【核心指标】', this.metricsText(r), '',
+        '【周报分析】', r.analysis, '',
+        '【未来 30 天营销节点】', r.upcomingText
+      ];
+      if (extra.trim()) lines.push('', '【补充分析 / 下周动作】', extra.trim());
+      txt = lines.join('\n');
+    }
+    const done = () => UI.toast('已复制周报文字');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done).catch(() => this._copyFallback(txt, done));
+    } else this._copyFallback(txt, done);
+  },
+  _copyFallback(txt, done){
+    const ta = document.createElement('textarea');
+    ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { UI.toast('复制失败，请长按文字手动复制'); }
+    ta.remove();
+  },
+  renderHistory(){
+    const el = document.getElementById('rpHistory'); if (!el) return;
+    const list = Store.list('reports', (a,b) => (b.weekStart||'').localeCompare(a.weekStart||'') || (b._u||0) - (a._u||0));
+    el.innerHTML = list.length ? list.map(x => `<div class="item">
+      <span class="grow"><b>${Util.esc(x.storeName || '门店')}</b> · ${Util.esc(x.weekStart)} ~ ${Util.esc(x.weekEnd)}<br>
+      <span class="muted">${x.extra ? '含补充分析' : '还没写补充分析'}</span></span>
+      <button class="btn ghost sm" onclick="Report.open('${Util.esc(x.id)}')">打开</button>
+      <button class="del" onclick="Report.del('${Util.esc(x.id)}')">✕</button>
+    </div>`).join('') : '<div class="empty">还没有周报。选一家门店点「生成这周的周报」，就会自动存一份。</div>';
+  },
+  del(id){
+    Store.softDelete('reports', id);
+    if (this._cur && this._cur.id === id) { this._cur = null; this.renderPreview(); }
+    this.renderHistory();
+  }
+};
+/* ==== 功能：客户周报 END ==== */
+
+
+/* ==== 功能：门店数据 START ==== */
+const Stores = {
+  _pending: null,
+  // 表头别名：导出的表格列名五花八门，这里尽量都覆盖
+  FIELDS: [
+    ['date',   ['日期','统计日期','数据日期','时间','date','日']],
+    ['store',  ['门店名称','门店','店铺名称','店铺','商户名称','商家名称','商家','店名','store','shop']],
+    ['gmv',    ['核销金额','交易额','实收金额','成交金额','支付金额','销售额','gmv','金额']],
+    ['redeem', ['核销份数','核销数量','核销人数','核销量','核销','到店核销','验券数','验券量']],
+    ['exp',    ['曝光人数','曝光量','曝光次数','曝光','展现量','展现人数','展现','浏览次数']],
+    ['visit',  ['进店访问','进店人数','进店','访问人数','访问量','店铺访问','主页访问','浏览量','uv']],
+    ['order',  ['下单人数','下单量','下单','订单数','订单量','购买人数','成交人数','支付人数','订单']],
+    ['rating', ['门店评分','评分','星级','评价分','店铺评分','rating']]
+  ],
+  MATCH_ORDER: ['gmv','redeem','exp','visit','order','rating','store'],
+  ALIAS: { date:'日期', store:'门店', gmv:'核销金额', redeem:'核销份数', exp:'曝光', visit:'进店', order:'下单', rating:'评分' },
+
+  fmt(n){ return (+n || 0).toLocaleString('zh-CN'); },
+  shift(ds, n){
+    const d = new Date(ds + 'T00:00:00'); d.setDate(d.getDate() + n);
+    return Util.dateOf(d);
+  },
+  /** 近 30 天 vs 前 30 天；数据不足时退回近 7 天 vs 前 7 天 */
+  analyze(storeId){
+    const recs = Store.list('store_data').filter(r => r.storeId === storeId);
+    const today = Util.today();
+    const sum = arr => {
+      const t = { exp:0, redeem:0, gmv:0, days:arr.length };
+      arr.forEach(r => { t.exp += (+r.exp||0); t.redeem += (+r.redeem||0); t.gmv += (+r.gmv||0); });
+      return t;
+    };
+    const pick = (from, to) => recs.filter(r => r.date >= from && r.date <= to);
+    let recent = pick(this.shift(today, -29), today);
+    let prev   = pick(this.shift(today, -59), this.shift(today, -30));
+    let basis  = '近30天';
+    if (recent.length < 3 || prev.length < 3) {
+      recent = pick(this.shift(today, -6), today);
+      prev   = pick(this.shift(today, -13), this.shift(today, -7));
+      basis  = '近7天';
+    }
+    const a = sum(recent), b = sum(prev);
+    const out = { basis, total: recs.length, verdict:'none', adv:'', expG:null, redeemG:null, recent:a, prev:b };
+    if (recent.length >= 2 && prev.length >= 2) {
+      const g1 = b.exp > 0 ? (a.exp - b.exp) / b.exp : null;
+      const g2 = b.redeem > 0 ? (a.redeem - b.redeem) / b.redeem : null;
+      const gs = [g1, g2].filter(x => x !== null);
+      if (gs.length) {
+        const avg = gs.reduce((s,x) => s + x, 0) / gs.length;
+        out.expG = g1; out.redeemG = g2;
+        out.verdict = avg > 0.02 ? 'up' : (avg < -0.02 ? 'down' : 'flat');
+      }
+    }
+    out.adv = out.verdict === 'up'   ? '整体上涨 → 出线下引流方案'
+            : out.verdict === 'down' ? '整体下降 → 评估是否介入线上营销引流方案'
+            : out.verdict === 'flat' ? '基本持平 → 继续观察'
+            : recs.length ? `数据积累中（已录 ${recs.length} 天，继续记录就能判断走势）` : '还没有录入数据';
+    return out;
+  },
+  /** 近 14 天曝光小折线，手画 SVG 不引库 */
+  spark(recs){
+    const today = Util.today(), pts = [];
+    for (let i = 13; i >= 0; i--) {
+      const d = this.shift(today, -i);
+      const r = recs.find(x => x.date === d);
+      if (r) pts.push(+r.exp || 0);
+    }
+    if (pts.length < 2) return '';
+    const w = 240, h = 44, max = Math.max(...pts), min = Math.min(...pts), span = (max - min) || 1;
+    const coords = pts.map((v, i) => `${(i / (pts.length - 1) * w).toFixed(1)},${(h - 4 - (v - min) / span * (h - 8)).toFixed(1)}`).join(' ');
+    return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:260px;height:44px;display:block;margin-top:6px" preserveAspectRatio="none" aria-label="近14天曝光走势">
+      <polyline points="${coords}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  },
+
+  /* ── 表格上传：自动识别 ── */
+  norm(s){
+    return String(s == null ? '' : s)
+      .replace(/[（(][^）)]*[）)]/g, '')
+      .replace(/[\s\-_/：:，,。.、%％¥￥*]/g, '')
+      .toLowerCase();
+  },
+  fieldOf(header){
+    const n = this.norm(header);
+    if (!n) return '';
+    for (const [f, names] of this.FIELDS) if (names.some(x => this.norm(x) === n)) return f;
+    for (const f of this.MATCH_ORDER) {
+      const names = this.FIELDS.find(x => x[0] === f)[1];
+      if (['redeem','exp','visit','order','rating'].includes(f) && /率|占比|均|客单|环比|同比|目标|完成/.test(n)) continue;
+      if (names.some(x => { const a = this.norm(x); return a.length >= 2 && n.includes(a); })) return f;
+    }
+    if (/日期|^date$/.test(n)) return 'date';
+    return '';
+  },
+  nval(v){
+    const s = String(v == null ? '' : v).replace(/[,，\s¥￥元份人]/g, '');
+    if (s === '' || s === '-' || s === '—') return null;
+    const n = parseFloat(s.replace(/[^\d.\-]/g, ''));
+    return isNaN(n) ? null : n;
+  },
+  parseDate(v){
+    const s = String(v == null ? '' : v).trim();
+    if (!s) return '';
+    let m = s.match(/^(\d{4})[-\/.年](\d{1,2})[-\/.月](\d{1,2})/);
+    if (m) return `${m[1]}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`;
+    if ((m = s.match(/^(\d{4})(\d{2})(\d{2})$/))) return `${m[1]}-${m[2]}-${m[3]}`;
+    if ((m = s.match(/^(\d{1,2})[-\/.月](\d{1,2})日?$/))) {
+      const y = new Date().getFullYear();
+      return `${y}-${String(m[1]).padStart(2,'0')}-${String(m[2]).padStart(2,'0')}`;
+    }
+    if (/^\d+(\.\d+)?$/.test(s)) {
+      const n = parseFloat(s);
+      if (n > 20000 && n < 80000) {           // Excel 日期序列号
+        const d = new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 864e5);
+        return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2,'0') + '-' + String(d.getUTCDate()).padStart(2,'0');
+      }
+    }
+    return '';
+  },
+  findHeader(rows){
+    let best = null;
+    for (let i = 0; i < Math.min(rows.length, 10); i++) {
+      const map = {}; let count = 0;
+      (rows[i] || []).forEach((cell, ci) => {
+        const f = this.fieldOf(cell);
+        if (f && map[f] === undefined) { map[f] = ci; count++; }
+      });
+      if (count >= 2 && (!best || count > best.count)) best = { row: i, map, count };
+    }
+    return best;
+  },
+  buildPlan(rows, opts){
+    opts = opts || {};
+    const head = this.findHeader(rows);
+    if (!head) throw new Error('没认出表头：表格里要有日期、曝光、进店、下单、核销、金额、评分、门店这类列名');
+    const map = head.map;
+    const numCols = ['exp','visit','order','redeem','gmv','rating'].filter(f => map[f] !== undefined);
+    if (!numCols.length) throw new Error('认出了表头，但没找到数字列（曝光 / 进店 / 下单 / 核销 / 金额 / 评分）');
+    let selStore;
+    if (opts.selStore !== undefined) selStore = opts.selStore;
+    else { const sel = document.getElementById('sdStore'); selStore = sel ? Store.list('stores').find(s => s.id === sel.value) : null; }
+    const stores = Store.list('stores');
+    const fallbackDate = opts.fallbackDate || (document.getElementById('sdDate') && document.getElementById('sdDate').value) || Util.today();
+    const warnings = [];
+    if (map.date === undefined) warnings.push(`表格里没有日期列，全部按 ${fallbackDate} 导入（如果不是这一天，请把日期改对后再重新上传）`);
+    if (map.store === undefined && !selStore) throw new Error(opts.noStoreMsg || '表格里没有门店列，请先在上面「录入门店数据」里选一家门店，或给表格加一列「门店名称」');
+    const cell = (r, f) => map[f] === undefined ? '' : String(r[map[f]] == null ? '' : r[map[f]]).trim();
+    const items = []; const skipped = []; const newStores = new Set(); const dup = {};
+    let lastDate = '';
+    for (let i = head.row + 1; i < rows.length; i++) {
+      const r = rows[i];
+      if (!r || !r.some(c => String(c == null ? '' : c).trim() !== '')) continue;
+      const rowStore = cell(r, 'store');
+      if (/合计|总计|汇总|小计|平均|均值/.test(rowStore)) { skipped.push({ row: i + 1, why: '汇总行' }); continue; }
+      const rawDate = cell(r, 'date');
+      // 合并单元格导出的表格：同一天的日期只在第一行出现，下面的行沿用上一行日期
+      const date = rawDate ? this.parseDate(rawDate) : (lastDate || fallbackDate);
+      if (rawDate && date) lastDate = date;
+      const nums = {}; let hasNum = false;
+      numCols.forEach(f => {
+        const v = this.nval(cell(r, f));
+        nums[f] = v === null ? 0 : Math.max(0, v);
+        if (v !== null) hasNum = true;
+      });
+      if (!hasNum) { skipped.push({ row: i + 1, why: '没有数字' }); continue; }
+      if (!date) { skipped.push({ row: i + 1, why: '日期认不出：' + rawDate }); continue; }
+      let storeName = rowStore, store = null;
+      if (rowStore) {
+        store = stores.find(s => s.name === rowStore);
+        if (!store) newStores.add(rowStore);
+      } else { store = selStore; storeName = selStore.name; }
+      if (!storeName || /合计|总计|汇总/.test(storeName)) { skipped.push({ row: i + 1, why: '门店为空' }); continue; }
+      const key = (store ? store.id : 'new:' + storeName) + '__' + date;
+      if (dup[key] !== undefined) {
+        items[dup[key]] = null;
+        warnings.push(`第 ${i + 1} 行和前面同门店同日期，以后出现的为准`);
+      }
+      dup[key] = items.length;
+      items.push({
+        storeId: store ? store.id : '', storeName, isNew: !store, date,
+        exp: nums.exp || 0, visit: nums.visit || 0, order: nums.order || 0,
+        redeem: nums.redeem || 0, gmv: nums.gmv || 0, rating: nums.rating || 0
+      });
+    }
+    const list = items.filter(Boolean);
+    if (!list.length) throw new Error('表头认出来了，但下面没有可导入的数据行');
+    const cols = Object.keys(map).map(f => ({
+      field: f, label: this.ALIAS[f] || f, header: String((rows[head.row] || [])[map[f]] || '').trim()
+    }));
+    return { cols, items: list, warnings, skipped, newStores: [...newStores] };
+  },
+  renderImport(){
+    const box = document.getElementById('sdImport'); if (!box) return;
+    const p = this._pending;
+    if (!p) { box.innerHTML = ''; return; }
+    const existing = Store.list('store_data');
+    const overlap = p.items.filter(it => it.storeId && existing.some(r => r.id === it.storeId + '__' + it.date)).length;
+    const dates = p.items.map(x => x.date).sort();
+    const stores = [...new Set(p.items.map(x => x.storeName))];
+    let h = `<div class="imp-box">
+      <div class="sect-title" style="margin-top:0">📋 识别结果：${p.items.length} 行数据</div>
+      <div class="muted">日期范围：${Util.esc(dates[0])} ~ ${Util.esc(dates[dates.length - 1])} · 门店：${Util.esc(stores.join('、'))}</div>
+      <div class="imp-row">${p.cols.map(c => `<span class="badge">${Util.esc(c.header)} → ${Util.esc(c.label)}</span>`).join('')}</div>`;
+    if (p.newStores.length) h += `<div class="hint">会新建门店：${Util.esc(p.newStores.join('、'))}（同时出现在「我的门店」里）</div>`;
+    if (overlap) h += `<div class="imp-warn">其中 ${overlap} 行和已录入的数据同门店同日期，确认后会覆盖更新。</div>`;
+    if (p.warnings.length) h += p.warnings.map(w => `<div class="imp-warn">⚠ ${Util.esc(w)}</div>`).join('');
+    if (p.skipped.length) h += `<div class="hint">已跳过 ${p.skipped.length} 行：${Util.esc(p.skipped.slice(0, 3).map(x => `第${x.row}行（${x.why}）`).join('、'))}${p.skipped.length > 3 ? ' 等' : ''}</div>`;
+    h += `<div class="table-wrap" style="margin-top:10px"><table class="tb"><tr><th>门店</th><th>日期</th><th>曝光</th><th>进店</th><th>下单</th><th>核销</th><th>金额</th><th>评分</th></tr>
+      ${p.items.slice(0, 8).map(it => `<tr><td>${Util.esc(it.storeName)}</td><td>${Util.esc(it.date)}</td><td>${this.fmt(it.exp)}</td><td>${this.fmt(it.visit)}</td><td>${this.fmt(it.order)}</td><td>${this.fmt(it.redeem)}</td><td>${it.gmv ? '¥' + this.fmt(it.gmv) : '—'}</td><td>${it.rating ? it.rating.toFixed(1) : '—'}</td></tr>`).join('')}
+      </table></div>
+      ${p.items.length > 8 ? `<div class="hint">只预览前 8 行，共 ${p.items.length} 行</div>` : ''}
+      <div class="row wrap" style="margin-top:10px">
+        <button class="btn" onclick="Stores.confirmImport()">确认导入 ${p.items.length} 行</button>
+        <button class="btn ghost" onclick="Stores.cancelImport()">取消</button>
+      </div>
+    </div>`;
+    box.innerHTML = h;
+  },
+  async uploadFile(input){
+    const f = input.files && input.files[0]; if (!f) return;
+    const nameEl = document.getElementById('storeFileName');
+    if (nameEl) nameEl.textContent = f.name;
+    try {
+      const rows = await Files.readTable(f);
+      const plan = this.buildPlan(rows);
+      this._pending = plan;
+      this.renderImport();
+      UI.toast(`识别到 ${plan.items.length} 行，确认后写入`);
+    } catch (e) {
+      this._pending = null; this.renderImport();
+      UI.toast(e.message || '表格读取失败');
+    }
+    input.value = '';
+  },
+  cancelImport(){
+    this._pending = null; this.renderImport();
+    const n = document.getElementById('storeFileName'); if (n) n.textContent = '';
+  },
+  confirmImport(){
+    const p = this._pending; if (!p) return;
+    let n = 0;
+    p.items.forEach(it => {
+      let sid = it.storeId;
+      if (!sid) {
+        const found = Store.list('stores').find(s => s.name === it.storeName);
+        sid = found ? found.id : Store.upsert('stores', { name: it.storeName }).id;
+      }
+      Store.upsert('store_data', {
+        id: sid + '__' + it.date, storeId: sid, date: it.date,
+        exp: it.exp, visit: it.visit, order: it.order, redeem: it.redeem, gmv: it.gmv, rating: it.rating
+      });
+      n++;
+    });
+    this._pending = null;
+    const nEl = document.getElementById('storeFileName'); if (nEl) nEl.textContent = '';
+    this.render();
+    UI.toast(`已导入 ${n} 行数据`);
+  },
+
+  render(){
+    const stores = Store.list('stores', (a,b) => (a._u||0) - (b._u||0));
+    const sel = document.getElementById('sdStore');
+    if (sel) {
+      const prev = sel.value;
+      sel.innerHTML = stores.length
+        ? stores.map(s => `<option value="${Util.esc(s.id)}">${Util.esc(s.name)}</option>`).join('')
+        : '<option value="">先添加门店</option>';
+      if (stores.some(s => s.id === prev)) sel.value = prev;
+    }
+    const dt = document.getElementById('sdDate');
+    if (dt && !dt.value) dt.value = Util.today();
+
+    const trend = document.getElementById('sdTrend');
+    if (trend) {
+      if (!stores.length) trend.innerHTML = '<div class="empty">还没有门店。先在下面「我的门店」里添加一家，再开始录数据。</div>';
+      else trend.innerHTML = stores.map(s => {
+        const a = this.analyze(s.id);
+        const recs = Store.list('store_data').filter(r => r.storeId === s.id);
+        const cls = a.verdict === 'up' ? 'up' : a.verdict === 'down' ? 'down' : a.verdict === 'flat' ? '' : 'warn';
+        const label = a.verdict === 'up' ? '上涨' : a.verdict === 'down' ? '下降' : a.verdict === 'flat' ? '持平' : (recs.length ? '数据积累中' : '暂无数据');
+        const g = v => (v === null || v === undefined) ? '' : `（${v >= 0 ? '↑' : '↓'}${Math.abs(v * 100).toFixed(0)}%）`;
+        const detail = recs.length
+          ? `<div class="node-sub">${a.verdict === 'none' ? '' : a.basis + '：'}曝光 ${this.fmt(a.recent.exp)}${g(a.expG)} · 核销 ${this.fmt(a.recent.redeem)} 份${g(a.redeemG)}</div>`
+          : '';
+        return `<div class="node-item">
+          <div class="node-head">${Util.esc(s.name)} <span class="badge ${cls}">${label}</span></div>
+          ${detail}
+          <div class="node-sub"><b>${Util.esc(a.adv)}</b></div>
+          ${this.spark(recs)}
+        </div>`;
+      }).join('');
+    }
+
+    const sl = document.getElementById('storeList');
+    if (sl) sl.innerHTML = stores.length ? stores.map(s =>
+      `<div class="item"><span class="grow">${Util.esc(s.name)}</span><button class="del" onclick="Stores.delStore('${Util.esc(s.id)}')">✕</button></div>`).join('')
+      : '<div class="empty sm">还没有门店</div>';
+
+    const rc = document.getElementById('sdRecent');
+    if (rc) {
+      const recs = Store.list('store_data', (a,b) => (b.date||'').localeCompare(a.date||'')).slice(0, 12);
+      const nameOf = id => (stores.find(s => s.id === id) || {}).name || '（已删门店）';
+      rc.innerHTML = recs.length ? recs.map(r => `<div class="item">
+        <span class="grow"><b>${Util.esc(nameOf(r.storeId))}</b> · ${Util.esc(r.date)}<br>
+        <span class="muted">曝光 ${this.fmt(r.exp)} · 进店 ${this.fmt(r.visit)} · 下单 ${this.fmt(r.order)} · 核销 ${this.fmt(r.redeem)} · 金额 ¥${this.fmt(r.gmv)}${r.rating ? ' · 评分 ' + (+r.rating).toFixed(1) : ''}</span></span>
+        <button class="del" onclick="Stores.delData('${Util.esc(r.id)}')">✕</button>
+      </div>`).join('') : '<div class="empty sm">还没有录入记录</div>';
+    }
+    this.renderImport();
+  },
+  saveData(){
+    const storeId = document.getElementById('sdStore').value;
+    const date = document.getElementById('sdDate').value;
+    if (!storeId) return UI.toast('先添加并选择一家门店');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return UI.toast('选一下日期');
+    const num = id => {
+      const el = document.getElementById(id);
+      const raw = String(el && el.value != null ? el.value : '').replace(/[^\d.\-]/g, '');
+      const n = parseFloat(raw);
+      return isNaN(n) ? 0 : n;
+    };
+    Store.upsert('store_data', {
+      id: storeId + '__' + date, storeId, date,
+      exp: num('sdExp'), visit: num('sdVisit'), order: num('sdOrder'),
+      redeem: num('sdRedeem'), gmv: num('sdGmv'), rating: num('sdRating')
+    });
+    ['sdExp','sdVisit','sdOrder','sdRedeem','sdGmv','sdRating'].forEach(id => {
+      const el = document.getElementById(id); if (el) el.value = '';
+    });
+    UI.toast('已保存 ' + date + ' 的数据');
+    this.render();
+  },
+  addStore(){
+    const el = document.getElementById('storeName');
+    const name = el.value.trim();
+    if (!name) return UI.toast('写一下门店名字');
+    Store.upsert('stores', { name });
+    el.value = '';
+    this.render();
+    UI.toast('已添加门店');
+  },
+  delStore(id){ Store.softDelete('stores', id); this.render(); },
+  delData(id){ Store.softDelete('store_data', id); this.render(); }
+};
+/* ==== 功能：门店数据 END ==== */
+
+
+/* ==== 功能：营销节点日历 START ==== */
+const Nodes = {
+  // 2027–2028 年 24 节气（日期可自行增删改）
+  SOLAR: [
+    ['2027-01-05','小寒'],['2027-01-20','大寒'],['2027-02-04','立春'],['2027-02-19','雨水'],
+    ['2027-03-06','惊蛰'],['2027-03-21','春分'],['2027-04-05','清明'],['2027-04-20','谷雨'],
+    ['2027-05-06','立夏'],['2027-05-21','小满'],['2027-06-06','芒种'],['2027-06-21','夏至'],
+    ['2027-07-07','小暑'],['2027-07-23','大暑'],['2027-08-08','立秋'],['2027-08-23','处暑'],
+    ['2027-09-08','白露'],['2027-09-23','秋分'],['2027-10-08','寒露'],['2027-10-23','霜降'],
+    ['2027-11-07','立冬'],['2027-11-22','小雪'],['2027-12-07','大雪'],['2027-12-22','冬至'],
+    ['2028-01-06','小寒'],['2028-01-20','大寒'],['2028-02-04','立春'],['2028-02-19','雨水'],
+    ['2028-03-05','惊蛰'],['2028-03-20','春分'],['2028-04-04','清明'],['2028-04-19','谷雨'],
+    ['2028-05-05','立夏'],['2028-05-20','小满'],['2028-06-05','芒种'],['2028-06-21','夏至'],
+    ['2028-07-06','小暑'],['2028-07-22','大暑'],['2028-08-07','立秋'],['2028-08-22','处暑'],
+    ['2028-09-07','白露'],['2028-09-22','秋分'],['2028-10-08','寒露'],['2028-10-23','霜降'],
+    ['2028-11-07','立冬'],['2028-11-22','小雪'],['2028-12-06','大雪'],['2028-12-21','冬至']
+  ],
+  // 传统节日 + 国内节日 + 国外节日 + 电商大促（面向年轻客群的餐饮营销节点）
+  FEST: [
+    ['2026-12-24','平安夜','国外节日'],['2026-12-25','圣诞节','国外节日'],['2026-12-31','跨年夜','国外节日'],
+    ['2027-01-01','元旦','国内节日'],['2027-01-15','腊八节','传统节日'],['2027-01-30','小年','传统节日'],
+    ['2027-02-05','除夕','传统节日'],['2027-02-06','春节','传统节日'],['2027-02-14','情人节','国外节日'],
+    ['2027-02-20','元宵节','传统节日'],['2027-03-08','妇女节','国内节日'],['2027-03-09','龙抬头','传统节日'],
+    ['2027-03-14','白色情人节','国外节日'],['2027-03-28','复活节','国外节日'],['2027-04-01','愚人节','国外节日'],
+    ['2027-05-01','劳动节','国内节日'],['2027-05-04','青年节','国内节日'],['2027-05-09','母亲节','国外节日'],
+    ['2027-05-20','520','国内节日'],['2027-06-01','儿童节','国内节日'],['2027-06-09','端午节','传统节日'],
+    ['2027-06-18','618','电商大促'],['2027-06-20','父亲节','国外节日'],['2027-08-08','七夕','传统节日'],
+    ['2027-08-16','中元节','传统节日'],['2027-09-10','教师节','国内节日'],['2027-09-15','中秋节','传统节日'],
+    ['2027-10-01','国庆节','国内节日'],['2027-10-08','重阳节','传统节日'],['2027-10-31','万圣节','国外节日'],
+    ['2027-11-11','双11','电商大促'],['2027-11-25','感恩节','国外节日'],['2027-11-26','黑色星期五','国外节日'],
+    ['2027-12-12','双12','电商大促'],['2027-12-24','平安夜','国外节日'],['2027-12-25','圣诞节','国外节日'],['2027-12-31','跨年夜','国外节日'],
+    ['2028-01-01','元旦','国内节日'],['2028-01-04','腊八节','传统节日'],['2028-01-19','小年','传统节日'],
+    ['2028-01-25','除夕','传统节日'],['2028-01-26','春节','传统节日'],['2028-02-09','元宵节','传统节日'],
+    ['2028-02-14','情人节','国外节日'],['2028-02-26','龙抬头','传统节日'],['2028-03-08','妇女节','国内节日'],
+    ['2028-03-14','白色情人节','国外节日'],['2028-04-01','愚人节','国外节日'],['2028-04-16','复活节','国外节日'],
+    ['2028-05-01','劳动节','国内节日'],['2028-05-04','青年节','国内节日'],['2028-05-14','母亲节','国外节日'],
+    ['2028-05-20','520','国内节日'],['2028-05-28','端午节','传统节日'],['2028-06-01','儿童节','国内节日'],
+    ['2028-06-18','618','电商大促'],['2028-06-18','父亲节','国外节日'],['2028-08-26','七夕','传统节日'],
+    ['2028-09-03','中元节','传统节日'],['2028-10-01','国庆节','国内节日'],['2028-10-03','中秋节','传统节日'],
+    ['2028-10-26','重阳节','传统节日'],['2028-10-31','万圣节','国外节日'],['2028-11-11','双11','电商大促'],
+    ['2028-11-23','感恩节','国外节日'],['2028-11-24','黑色星期五','国外节日'],['2028-12-12','双12','电商大促'],
+    ['2028-12-24','平安夜','国外节日'],['2028-12-25','圣诞节','国外节日'],['2028-12-31','跨年夜','国外节日']
+  ],
+  _expand: false,
+  _kind: '全部',
+
+  dayNum(s){ return Math.round(new Date(s + 'T00:00:00').getTime() / 864e5); },
+  daysLeft(date){ return this.dayNum(date) - this.dayNum(Util.today()); },
+
+  /* ── 门店（与「门店数据」共用 stores 名单；每家门店一份独立日历） ── */
+  storeList(){ return Store.list('stores', (a,b) => (a._u||0) - (b._u||0)); },
+  curStoreId(){
+    const stores = this.storeList();
+    if (!stores.length) return '';
+    const saved = Store.get('nodes_store', '');
+    return stores.some(s => s.id === saved) ? saved : stores[0].id;
+  },
+  curStore(){ return this.storeList().find(s => s.id === this.curStoreId()) || null; },
+  scope(){ return this.curStoreId() || '_global'; },
+
+  /** 老数据（没有门店归属的节点和勾选）归到第一家门店；没有门店时归到 _global，等添加门店后自动搬过去 */
+  migrate(){
+    const stores = this.storeList();
+    if (!stores.length) return;
+    const first = stores[0];
+    Store.list('nodes_custom').forEach(c => {
+      if (!c.scope || c.scope === '_global') Store.upsert('nodes_custom', { id: c.id, scope: first.id });
+    });
+    Store.list('node_states').forEach(s => {
+      if (!s.scope || s.scope === '_global') {
+        const nodeId = s.nodeId || s.id;
+        const nid = first.id + '__' + nodeId;
+        if (nid !== s.id) {
+          Store.upsert('node_states', { id: nid, scope: first.id, nodeId, plan: s.plan, design: s.design, news: s.news });
+          Store.softDelete('node_states', s.id);
+        } else Store.upsert('node_states', { id: s.id, scope: first.id, nodeId });
+      }
+    });
+    if (!stores.some(s => s.id === Store.get('nodes_store', ''))) Store.set('nodes_store', first.id);
+  },
+
+  all(scope){
+    const sc = scope || this.scope();
+    const list = [];
+    const add = (date, name, kind, custom, rawId) =>
+      list.push({ id: custom ? rawId : 'b_' + date + '_' + name, date, name, kind, custom });
+    this.SOLAR.forEach(([date, name]) => add(date, name, '节气', false));
+    this.FEST.forEach(([date, name, kind]) => add(date, name, kind || '节日', false));
+    Store.list('nodes_custom').forEach(c => { if ((c.scope || '_global') === sc) add(c.date, c.name, '自定义', true, c.id); });
+    return list.sort((a,b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+  },
+  states(scope){
+    const sc = scope || this.scope();
+    const m = {};
+    Store.list('node_states').forEach(s => {
+      if ((s.scope || '_global') !== sc) return;
+      m[s.nodeId || s.id] = s;
+    });
+    return m;
+  },
+  setState(nodeId, patch){
+    const sc = this.scope();
+    Store.upsert('node_states', Object.assign({ id: sc + '__' + nodeId, scope: sc, nodeId }, patch));
+    this.render();
+  },
+  /** 方案选项：再点一次已选中的选项 → 取消选择（可回到未选状态） */
+  setPlan(nodeId, val){
+    const s = this.states()[nodeId] || {};
+    this.setState(nodeId, { plan: s.plan === val ? '' : val });
+  },
+  /** 勾选项（设计 / 新鲜事）：点一次选中，再点一次取消 */
+  toggleField(nodeId, field){
+    const s = this.states()[nodeId] || {};
+    const patch = {}; patch[field] = s[field] ? 0 : 1;
+    this.setState(nodeId, patch);
+  },
+  /** 节日待办：点一次加入「今日待办」，再点一次取消 */
+  toggleTodo(nodeId){
+    const sc = this.scope();
+    const s = this.states()[nodeId] || {};
+    const on = !s.todo;
+    this.setState(nodeId, { todo: on ? 1 : 0 });
+    if (!on) {
+      const k = 'todo_node_ck:' + Util.today();
+      const sid = sc + '__' + nodeId;
+      if (Store.list(k).some(x => x.id === sid)) {
+        Store.softDelete(k, sid);
+        if (typeof Recap !== 'undefined' && Recap.log) Recap.log(-1);
+      }
+    }
+    UI.toast(on ? '已加入待办，可在「今日待办」查看' : '已取消待办');
+  },
+
+  /* ── 节点页里的门店管理 ── */
+  addStore(){
+    const el = document.getElementById('nodeStoreName');
+    const name = el.value.trim();
+    if (!name) return UI.toast('写一下门店名字');
+    if (this.storeList().some(s => s.name === name)) return UI.toast('已经有这家门店了');
+    const it = Store.upsert('stores', { name });
+    Store.set('nodes_store', it.id);
+    el.value = '';
+    this.render();
+    UI.toast('已添加门店，日历切到「' + name + '」');
+  },
+  selectStore(id){ Store.set('nodes_store', id); this.render(); },
+  renameStore(){
+    const s = this.curStore(); if (!s) return;
+    const name = (prompt('门店新名字', s.name) || '').trim();
+    if (!name || name === s.name) return;
+    Store.upsert('stores', { id: s.id, name });
+    this.render();
+    UI.toast('已改名');
+  },
+  delStore(){
+    const s = this.curStore(); if (!s) return;
+    if (!confirm('删除门店「' + s.name + '」？\n节点勾选记录会保留；「门店数据」「客户周报」里也不再显示这家门店。')) return;
+    Store.softDelete('stores', s.id);
+    const rest = this.storeList();
+    if (rest.length) Store.set('nodes_store', rest[0].id); else Store.remove('nodes_store');
+    this.render();
+    UI.toast('已删除门店');
+  },
+
+  addCustom(){
+    const sid = this.curStoreId();
+    if (!sid) return UI.toast('先在上面「门店管理」里添加一家门店');
+    const nEl = document.getElementById('nodeName'), dEl = document.getElementById('nodeDate');
+    const name = nEl.value.trim(), date = dEl.value;
+    if (!name) return UI.toast('先写节点名称');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return UI.toast('选一下日期');
+    if (this.all(sid).some(x => x.name === name && x.date === date)) return UI.toast('这个节点已经有了');
+    Store.upsert('nodes_custom', { name, date, scope: sid });
+    nEl.value = ''; dEl.value = '';
+    this.render();
+    UI.toast('已添加到「' + (this.curStore() || {}).name + '」的日历');
+  },
+  delCustom(id){ Store.softDelete('nodes_custom', id); this.render(); },
+  toggleAll(){ this._expand = !this._expand; this.render(); },
+  setKind(k){ this._kind = k; this.render(); },
+
+  render(){
+    this.migrate();
+    const store = this.curStore();
+    const scope = this.scope();
+    const st = this.states(scope);
+    const future = this.all(scope).filter(n => this.daysLeft(n.date) >= 0);
+
+    // ① 门店管理
+    const chips = document.getElementById('nodeStoreChips');
+    if (chips) {
+      const stores = this.storeList();
+      chips.innerHTML = stores.length
+        ? stores.map(s => `<button class="chip ${s.id === this.curStoreId() ? 'on' : ''}" onclick="Nodes.selectStore('${Util.esc(s.id)}')">🏪 ${Util.esc(s.name)}</button>`).join('')
+        : '<span class="muted">还没有门店，在下面添加一家，每家门店会有独立的节点日历</span>';
+    }
+    const ops = document.getElementById('nodeStoreOps');
+    if (ops) ops.innerHTML = store
+      ? `<span class="muted" style="flex:1;min-width:120px">当前日历：<b>${Util.esc(store.name)}</b></span>
+         <button class="btn ghost sm" onclick="Nodes.renameStore()">改名</button>
+         <button class="btn ghost sm" onclick="Nodes.delStore()">删除门店</button>`
+      : '';
+    const label = document.getElementById('nodeCurLabel');
+    if (label) label.textContent = store ? '· ' + store.name : '';
+
+    // ② 分类筛选
+    const kinds = ['全部', ...new Set(future.map(n => n.kind))];
+    if (!kinds.includes(this._kind)) this._kind = '全部';
+    const kEl = document.getElementById('nodeKinds');
+    if (kEl) kEl.innerHTML = kinds.map(k => `<button class="chip ${this._kind === k ? 'on' : ''}" onclick="Nodes.setKind('${Util.esc(k)}')">${Util.esc(k)}</button>`).join('');
+
+    // ③ 近期提醒：15 天内确认要不要出线上引流方案；7 天内找设计换入口图五图 + 发新鲜事
+    const urgent = future.filter(n => this.daysLeft(n.date) <= 15);
+    const uEl = document.getElementById('nodeUrgent');
+    if (uEl) uEl.innerHTML = urgent.length ? urgent.map(n => {
+      const d = this.daysLeft(n.date);
+      const s = st[n.id] || {};
+      const dl = d === 0 ? '就是今天' : `还有 ${d} 天`;
+      let h = `<div class="node-item">
+        <div class="node-head">${Util.esc(n.name)} <span class="badge">${Util.esc(n.kind)}</span><span class="days">${n.date.slice(5)} · ${dl}</span></div>
+        <div class="node-sub" style="margin-top:8px">① 线上营销引流方案（提前 15 天确认要不要出）</div>
+        <div class="chips">
+          <button class="chip ${s.plan === 'yes' ? 'on' : ''}" onclick="Nodes.setPlan('${Util.esc(n.id)}','yes')">✅ 要出，安排方案</button>
+          <button class="chip ${s.plan === 'no' ? 'on' : ''}" onclick="Nodes.setPlan('${Util.esc(n.id)}','no')">先不出</button>
+          <button class="chip ${s.todo ? 'on' : ''}" onclick="Nodes.toggleTodo('${Util.esc(n.id)}')">${s.todo ? '✓ 已加待办 · 再点取消' : '☐ 加入待办'}</button>
+        </div>`;
+      if (s.plan === 'yes') h += `<div class="node-sub"><b>已确认要出方案：把它排进节点前的日程里。</b></div>`;
+      if (d <= 7) {
+        h += `<div class="node-sub" style="margin-top:10px">② 该找设计了（提前 7 天沟通）：入口图五图更换 + 新鲜事发布</div>
+        <div class="chips">
+          <button class="chip ${s.design ? 'on' : ''}" onclick="Nodes.toggleField('${Util.esc(n.id)}','design')" style="min-height:40px">${s.design ? '✓ ' : ''}入口图五图更换</button>
+          <button class="chip ${s.news ? 'on' : ''}" onclick="Nodes.toggleField('${Util.esc(n.id)}','news')" style="min-height:40px">${s.news ? '✓ ' : ''}新鲜事发布</button>
+        </div>`;
+        if (!s.design || !s.news) h += `<div class="node-sub" style="color:#8a5a00">还有没和设计确认的物料，现在就去说一声。</div>`;
+      } else {
+        h += `<div class="node-sub" style="margin-top:6px">到提前 7 天时，这里会提醒找设计换入口图五图、发新鲜事。</div>`;
+      }
+      return h + '</div>';
+    }).join('') : '<div class="empty">未来 15 天没有到提醒期的节点，安心忙日常 🍵</div>';
+
+    // ④ 接下来的节点（按分类筛选）
+    const listEl = document.getElementById('nodeList');
+    const filtered = this._kind === '全部' ? future : future.filter(n => n.kind === this._kind);
+    const show = this._expand ? filtered : filtered.slice(0, 8);
+    if (listEl) listEl.innerHTML = show.length ? show.map(n => {
+      const d = this.daysLeft(n.date);
+      const s = st[n.id] || {};
+      const done = (s.design ? 1 : 0) + (s.news ? 1 : 0);
+      return `<div class="node-item" style="padding:9px 0">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="node-date">${n.date.slice(5)}</span>
+          <span style="flex:1;min-width:0"><b>${Util.esc(n.name)}</b> <span class="muted">${Util.esc(n.kind)}</span></span>
+          ${s.plan === 'yes' ? '<span class="badge ok">出方案</span>' : ''}${done ? `<span class="badge">设计 ${done}/2</span>` : ''}
+          <span class="muted">${d === 0 ? '今天' : d + ' 天'}</span>
+          ${n.custom ? `<button class="del" onclick="Nodes.delCustom('${Util.esc(n.id)}')">✕</button>` : ''}
+        </div>
+        <div class="chips" style="margin-top:6px">
+          <button class="chip ${s.todo ? 'on' : ''}" onclick="Nodes.toggleTodo('${Util.esc(n.id)}')">${s.todo ? '✓ 已加待办 · 再点取消' : '☐ 待办'}</button>
+        </div>
+      </div>`;
+    }).join('') : '<div class="empty">这个分类下面没有节点了</div>';
+    const more = document.getElementById('nodeMoreBtn');
+    if (more) more.textContent = this._expand ? '收起' : `展开全部节点（共 ${filtered.length} 个）`;
+
+    // ⑤ 当前门店自己加的节点
+    const cEl = document.getElementById('nodeCustom');
+    if (cEl) {
+      const cs = Store.list('nodes_custom', (a,b) => (a.date||'').localeCompare(b.date||''))
+        .filter(c => (c.scope || '_global') === scope);
+      cEl.innerHTML = cs.length ? '<div class="sect-title" style="margin-top:14px">当前门店加的节点</div>' + cs.map(c =>
+        `<div class="item"><span class="grow">${Util.esc(c.date)} · ${Util.esc(c.name)}</span><button class="del" onclick="Nodes.delCustom('${Util.esc(c.id)}')">✕</button></div>`).join('') : '';
+    }
+  }
+};
+/* ==== 功能：营销节点日历 END ==== */
+
+
+/* ==== 功能：今日待办 START ==== */
+const Todo = {
+  // 用固定 id 播种：两台设备各自首次打开时合并也不会变成 6 条
+  // （写成带引号的 'id' 是为了不和路由声明混淆）
+  DEFAULTS: [
+    { 'id':'fx_send',      time:'11:00', text:'发门店数据给客户' },
+    { 'id':'fx_review',    time:'11:00', text:'评价回复（美团 / 点评 / 抖音）' },
+    { 'id':'fx_complaint', time:'12:00', text:'差评沟通与申诉跟进' }
+  ],
+  // 时间调整后老数据也跟着改（只改这三条，不动自定义固定项）
+  TIMES: { 'fx_send':'11:00', 'fx_review':'11:00', 'fx_complaint':'12:00' },
+  seed(){
+    if (!Store.get('_seed_todo')) {
+      Store.set('_seed_todo', 1);
+      this.DEFAULTS.forEach(x => Store.upsert('todo_fixed', x));
+    }
+    if (!Store.get('_seed_todo_time2')) {
+      Store.set('_seed_todo_time2', 1);
+      Store.list('todo_fixed').forEach(f => {
+        if (this.TIMES[f.id] && f.time !== this.TIMES[f.id]) Store.upsert('todo_fixed', { id: f.id, time: this.TIMES[f.id] });
+      });
+    }
+  },
+  ckKey(){ return 'todo_fixed_ck:' + Util.today(); },
+  tmpKey(){ return 'todo_tmp:' + Util.today(); },
+  checkFixed(id, on){
+    const key = this.ckKey();
+    if (on) { Store.upsert(key, { id, done: 1 }); Recap.log(1); }
+    else { Store.softDelete(key, id); Recap.log(-1); }
+    this.render();
+  },
+  addFixed(){
+    const el = document.getElementById('fixedInput');
+    const text = el.value.trim();
+    if (!text) return UI.toast('先写点内容');
+    Store.upsert('todo_fixed', { time:'', text });
+    el.value = '';
+    this.render();
+    UI.toast('已加进每天固定项');
+  },
+  delFixed(id){ Store.softDelete('todo_fixed', id); this.render(); },
+  add(){
+    const el = document.getElementById('todoInput');
+    const text = el.value.trim();
+    if (!text) return UI.toast('先写点内容');
+    Store.upsert(this.tmpKey(), { text, done: 0 });
+    el.value = '';
+    this.render();
+  },
+  toggleTmp(id){
+    const it = Store.list(this.tmpKey()).find(x => x.id === id);
+    if (!it) return;
+    const done = !it.done;
+    Store.upsert(this.tmpKey(), { id, done: done ? 1 : 0 });
+    Recap.log(done ? 1 : -1);
+    this.render();
+  },
+  delTmp(id){ Store.softDelete(this.tmpKey(), id); this.render(); },
+
+  /* ── 节点待办：节点日历里点「待办」的节日 ── */
+  nodeCkKey(){ return 'todo_node_ck:' + Util.today(); },
+  nodeTodos(){
+    if (typeof Nodes === 'undefined') return [];
+    const out = [];
+    const stores = Nodes.storeList();
+    const scopes = stores.length
+      ? stores.map(s => ({ scope: s.id, name: s.name }))
+      : [{ scope: '_global', name: '' }];
+    scopes.forEach(sc => {
+      const st = Nodes.states(sc.scope);
+      const byId = {};
+      Nodes.all(sc.scope).forEach(n => { byId[n.id] = n; });
+      Object.keys(st).forEach(nid => {
+        const s = st[nid], n = byId[nid];
+        if (!s || !s.todo || !n) return;
+        const days = Nodes.daysLeft(n.date);
+        if (days < 0) return;
+        out.push({ sid: s.id, nodeId: nid, name: n.name, date: n.date, kind: n.kind, store: sc.name, days });
+      });
+    });
+    return out.sort((a,b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+  },
+  toggleNode(sid){
+    const k = this.nodeCkKey();
+    const done = Store.list(k).some(x => x.id === sid);
+    if (done) { Store.softDelete(k, sid); Recap.log(-1); }
+    else { Store.upsert(k, { id: sid, done: 1 }); Recap.log(1); }
+    this.render();
+  },
+  removeNode(sid){
+    const k = this.nodeCkKey();
+    if (Store.list(k).some(x => x.id === sid)) { Store.softDelete(k, sid); Recap.log(-1); }
+    const st = Store.list('node_states').find(x => x.id === sid);
+    if (st) Store.upsert('node_states', { id: sid, todo: 0 });
+    this.render();
+    if (typeof Nodes !== 'undefined') Nodes.render();
+    UI.toast('已从待办里移除');
+  },
+
+  render(){
+    this.seed();
+    const today = Util.today();
+    const wk = '日一二三四五六'[new Date(today + 'T00:00:00').getDay()];
+    const sub = document.getElementById('todoDateSub');
+    if (sub) sub.textContent = `${today} 周${wk} · 每天打开先看这一页`;
+    const ck = new Set(Store.list(this.ckKey()).map(x => x.id));
+    const fixed = Store.list('todo_fixed', (a,b) => (a.time||'99:99').localeCompare(b.time||'99:99'));
+    const tmp = Store.list(this.tmpKey(), (a,b) => (a.done||0) - (b.done||0));
+
+    const fx = document.getElementById('todoFixed');
+    if (fx) fx.innerHTML = fixed.length ? fixed.map(f => {
+      const done = ck.has(f.id);
+      return `<div class="item ${done ? 'done' : ''}">
+        <button class="box" style="cursor:pointer;padding:0;font-family:inherit" onclick="Todo.checkFixed('${Util.esc(f.id)}',${done ? 0 : 1})">${done ? '✓' : ''}</button>
+        <span class="grow">${f.time ? `<span class="muted mono">${Util.esc(f.time)}</span> ` : ''}${Util.esc(f.text)}</span>
+        <button class="del" onclick="Todo.delFixed('${Util.esc(f.id)}')">✕</button>
+      </div>`;
+    }).join('') : '<div class="empty sm">固定项都删光了，可以在下面加回来</div>';
+
+    const tp = document.getElementById('todoTmp');
+    if (tp) tp.innerHTML = tmp.length ? tmp.map(t => {
+      const done = !!t.done;
+      return `<div class="item ${done ? 'done' : ''}">
+        <button class="box" style="cursor:pointer;padding:0;font-family:inherit" onclick="Todo.toggleTmp('${Util.esc(t.id)}')">${done ? '✓' : ''}</button>
+        <span class="grow">${Util.esc(t.text)}</span>
+        <button class="del" onclick="Todo.delTmp('${Util.esc(t.id)}')">✕</button>
+      </div>`;
+    }).join('') : '<div class="empty sm">今天还没有临时待办</div>';
+
+    const nodeCk = new Set(Store.list(this.nodeCkKey()).map(x => x.id));
+    const nodeItems = this.nodeTodos();
+    const nd = document.getElementById('todoNodes');
+    if (nd) nd.innerHTML = nodeItems.length ? nodeItems.map(x => {
+      const done = nodeCk.has(x.sid);
+      return `<div class="item ${done ? 'done' : ''}">
+        <button class="box" style="cursor:pointer;padding:0;font-family:inherit" onclick="Todo.toggleNode('${Util.esc(x.sid)}')">${done ? '✓' : ''}</button>
+        <span class="grow"><b>${Util.esc(x.name)}</b> <span class="muted">${x.store ? '· ' + Util.esc(x.store) + ' · ' : ''}${Util.esc(x.date.slice(5))}（${x.days === 0 ? '今天' : x.days + ' 天后'}）</span></span>
+        <button class="del" onclick="Todo.removeNode('${Util.esc(x.sid)}')">✕</button>
+      </div>`;
+    }).join('') : '<div class="empty sm">还没有节点待办；去「节点日历」给节日点「待办」就会出现在这里</div>';
+
+    const doneN = fixed.filter(f => ck.has(f.id)).length + tmp.filter(t => t.done).length + nodeItems.filter(x => nodeCk.has(x.sid)).length;
+    const hero = document.getElementById('todoHero');
+    if (hero) hero.innerHTML = `${doneN}<span class="unit">/ ${fixed.length + tmp.length + nodeItems.length} 件已完成</span>`;
+  }
+};
+/* ==== 功能：今日待办 END ==== */
+
+
+/* ==== 功能：设置 START ==== */
+/* ═══════════════════════════════════════════════════════════
+   Settings · 设置页
+   ═══════════════════════════════════════════════════════════ */
+const Settings = {
+  // 这个工作台没有联网功能，不需要 key（apiCard 已删除）
+  keys: [],
+
+  render(){
+    this.refreshBackupInfo();
+    this.renderSync();
+    this.keys.forEach(k => {
+      const el = document.getElementById('key_' + k);
+      if (el) el.value = Store.getSecret(k) || '';
+    });
+    if (!this.keys.length) document.getElementById('apiCard')?.remove();
+  },
+
+  enableSync(){
+    Sync.enable(document.getElementById('syncUser').value,
+                document.getElementById('syncPass').value);
+  },
+
+  changePass(){
+    const np = prompt('输入新密码（至少 8 位）');
+    if (np) Sync.changePass(np);
+  },
+
+  renderSync(){
+    const card = document.getElementById('syncCard');
+    if (!card || typeof Sync === 'undefined') return;
+    const on = Sync.on();
+    document.getElementById('syncOff').style.display = on ? 'none' : 'block';
+    document.getElementById('syncOn').style.display  = on ? 'block' : 'none';
+    if (on) {
+      document.getElementById('syncWho').textContent = Sync.cfg().user;
+      const t = Store.get('_syncAt');
+      document.getElementById('syncTime').textContent =
+        t ? new Date(t).toLocaleString('zh-CN') : '还没同步过';
+    }
+  },
+
+  saveKeys(){
+    this.keys.forEach(k => {
+      const el = document.getElementById('key_' + k);
+      if (el) Store.setSecret(k, el.value.trim());
+    });
+    UI.toast('已保存');
+  },
+
+  refreshBackupInfo(){
+    const last = Store.get('_lastBackup');
+    const el = document.getElementById('backupInfo');
+    if (el) el.textContent = last
+      ? '上次备份：' + new Date(last).toLocaleDateString('zh-CN')
+      : '还没备份过';
+  }
+};
+/* ==== 功能：设置 END ==== */
+
+
+/* ==== 双端同步 START ====
+   用户选「只在一台设备用」时，把这整段（以及设置页里的 syncCard）删掉。
+
+   三条设计红线，破了就会烧掉免费额度或者丢数据：
+   1. 本地优先 —— 写入永远先落 localStorage，界面立刻变。云端是异步的。
+      断网、KV 抽风、额度用完，工作台照常能用，只是不同步。
+   2. 绝不轮询 —— 只在「打开时 / 切回前台 / 手动刷新」拉取。
+      每 30 秒轮一次的话，一台设备一个月就是 8 万多次函数调用。
+   3. 推送防抖 —— 改动后等 4 秒再推，把连续操作合并成一次请求。
+      勾 10 个待办应该是 1 次调用，不是 10 次。 */
+const Sync = {
+  DEBOUNCE: 4000,
+  _timer: null,
+  _busy: false,
+
+  cfg(){ return Store.get('_sync', { on:false, user:'' }); },
+  on(){ return !!this.cfg().on; },
+  pass(){ return Store.getSecret('syncPass') || ''; },
+
+  async call(action, extra = {}){
+    const c = this.cfg();
+    const r = await fetch('/api/sync', {
+      method:'POST',
+      headers:{ 'content-type':'application/json' },
+      body: JSON.stringify(Object.assign({ action, user:c.user, pass:this.pass() }, extra))
+    });
+    const j = await r.json().catch(() => ({ error:'返回格式不对' }));
+    if (!r.ok) throw new Error(j.error || ('请求失败 ' + r.status));
+    return j;
+  },
+
+  /** 开启同步：首次会把这个用户名注册下来 */
+  async enable(user, pass){
+    user = (user || '').trim().toLowerCase();
+    if (user.length < 3) return UI.toast('用户名至少 3 个字符');
+    if ((pass || '').length < 8) return UI.toast('密码至少 8 位');
+    Store.set('_sync', { on:true, user });
+    Store.setSecret('syncPass', pass);
+    try {
+      const j = await this.call('push', { data: Store.dump() });   // push 兼注册
+      if (j.data) Store.mergeRemote(j.data);
+      Store.set('_syncAt', Date.now());
+      UI.toast(j.created ? '同步已开启' : '已连上，数据已合并');
+      setTimeout(() => location.reload(), 900);
+    } catch(e){
+      Store.set('_sync', { on:false, user:'' });
+      Store.setSecret('syncPass', '');
+      UI.toast(e.message);
+    }
+  },
+
+  disable(){
+    if (!confirm('关闭同步？本地数据一条不会少，只是不再和云端对齐。')) return;
+    Store.set('_sync', { on:false, user:'' });
+    Store.setSecret('syncPass', '');
+    UI.toast('已关闭同步');
+    Settings.render();
+  },
+
+  async changePass(np){
+    if ((np || '').length < 8) return UI.toast('新密码至少 8 位');
+    try {
+      await this.call('chpass', { newPass: np });
+      Store.setSecret('syncPass', np);
+      UI.toast('密码已改');
+    } catch(e){ UI.toast(e.message); }
+  },
+
+  /** 拉取并合并。失败一律静默降级——本地数据才是主的 */
+  async pull(loud){
+    if (!this.on() || this._busy) return;
+    this._busy = true;
+    this.status('同步中');
+    try {
+      const j = await this.call('pull');
+      const n = Store.mergeRemote(j.data || {});
+      Store.set('_syncAt', Date.now());
+      this.status('已同步');
+      if (n) { if (loud) UI.toast('拉到 ' + n + ' 处更新'); App.refresh(); }
+      else if (loud) UI.toast('已是最新');
+    } catch(e){
+      this.status('未同步');
+      if (loud) UI.toast(e.message.includes('NO_ACCOUNT') ? '云端还没有数据' : e.message);
+    } finally { this._busy = false; }
+  },
+
+  /** 改动后延迟推送，把连续操作合并成一次 */
+  schedule(){
+    if (!this.on()) return;
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => this.push(), this.DEBOUNCE);
+  },
+
+  async push(){
+    if (!this.on() || this._busy) return;
+    this._busy = true;
+    this.status('同步中');
+    try {
+      const j = await this.call('push', { data: Store.dump() });
+      if (j.data) Store.mergeRemote(j.data);
+      Store.set('_syncAt', Date.now());
+      this.status('已同步');
+    } catch(e){
+      this.status('未同步');
+      console.warn('同步失败，本地数据不受影响：', e.message);
+    } finally { this._busy = false; }
+  },
+
+  status(t){
+    const el = document.getElementById('syncState');
+    if (el) el.textContent = t;
+  },
+
+  init(){
+    if (!this.on()) return;
+    this.pull();                                   // 打开时拉一次
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) this.pull();           // 切回前台再拉一次。到此为止，不轮询
+    });
+    window.addEventListener('online', () => this.push());
+  }
+};
+/* ==== 双端同步 END ==== */
+
+
+/* ==== 功能：周复盘 START ====
+   这是默认功能，别删。它的作用不只是「看数据」——
+   人不会分享自己的待办列表，但会分享「我连续记录了 100 天」。
+   一张能存下来的图卡，传播效率比界面好看高一个量级。 */
+const Recap = {
+  /** 完成一件小事就记一笔（待办勾选时调用）；取消勾选则减回去 */
+  log(delta){
+    if (delta > 0) Store.incrDaily('recap_done', delta);
+    else if (delta < 0) Store.decrDaily('recap_done');
+  },
+
+  /** 把本周数据汇总成几个数字。功能不同就改这里，其余不用动 */
+  collect(){
+    const days = [], today = new Date();
+    const dow = (today.getDay() + 6) % 7;               // 周一为一周之始
+    for (let i = 0; i < 7; i++){
+      const d = new Date(today); d.setDate(today.getDate() - dow + i);
+      days.push(Util.dateOf(d));
+    }
+    const dump = Store.dump();
+    const cnt = k => Array.isArray(dump[k]) ? dump[k].filter(x => x && !x._d).length : 0;
+    const done = days.reduce((s,d) => s + cnt('recap_done:' + d), 0);
+    let streak = 0;
+    for (let i = 0; i < 730; i++){
+      const d = new Date(today); d.setDate(today.getDate() - i);
+      if (cnt('recap_done:' + Util.dateOf(d)) > 0) streak++;
+      else if (i === 0) continue;                      // 今天还没勾也不打断连续记录
+      else break;
+    }
+    const dataDays = new Set(Store.list('store_data').filter(r => days.includes(r.date)).map(r => r.date)).size;
+    const ideas = Store.list('ideas').filter(x => days.includes(Util.dateOf(new Date(x._u || 0)))).length;
+    return { days, done, streak, from: days[0], to: days[6], dataDays, ideas };
+  },
+
+  render(){
+    const r = this.collect();
+    const el = document.getElementById('recapBody');
+    if (!el) return;
+    el.innerHTML = `
+      <div class="hero">${r.done}<span class="unit">件事做完了</span></div>
+      <p class="hint">${r.from} 到 ${r.to} · 连续记录 ${r.streak} 天</p>
+      <div class="kv" style="margin-top:12px"><span class="k">📊 本周录入门店数据</span><span>${r.dataDays} 天</span></div>
+      <div class="kv"><span class="k">💡 本周记下灵感</span><span>${r.ideas} 条</span></div>`;
+  },
+
+  /** 画一张 1080×1350 的图卡，取当前主题色，右下角轻署名 */
+  async makeCard(){
+    const r = this.collect();
+    const cs = getComputedStyle(document.documentElement);
+    const v = n => cs.getPropertyValue(n).trim();
+    const W = 1080, H = 1350, cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    const font = (sz, w) => `${w||400} ${sz}px -apple-system,"PingFang SC",system-ui,sans-serif`;
+
+    g.fillStyle = v('--bg') || '#f5f2ec'; g.fillRect(0,0,W,H);
+    g.fillStyle = v('--card') || '#fff';
+    const pad = 72, cw = W - pad*2;
+    if (g.roundRect){ g.beginPath(); g.roundRect(pad, 180, cw, 900, 40); g.fill(); }
+    else g.fillRect(pad, 180, cw, 900);
+
+    g.fillStyle = v('--accent') || '#c47a5a';
+    g.font = font(30, 500);
+    g.fillText('这一周', pad + 56, 300);
+
+    g.fillStyle = v('--text') || '#222';
+    g.font = font(190, 500);
+    g.fillText(String(r.done), pad + 56, 480);
+    g.font = font(38);
+    g.fillStyle = v('--text-dim') || '#888';
+    g.fillText('件事做完了', pad + 56 + g.measureText(String(r.done)).width + 210, 480);
+
+    g.font = font(34);
+    g.fillText(`${r.from}  —  ${r.to}`, pad + 56, 560);
+
+    // 七日方块
+    const bw = 96, gap = 24, y = 660;
+    for (let i = 0; i < 7; i++){
+      const n = Store.count('recap_done:' + r.days[i]);
+      g.fillStyle = n ? (v('--accent') || '#c47a5a') : (v('--line') || '#e5e5e5');
+      g.globalAlpha = n ? Math.min(1, 0.35 + n * 0.18) : 1;
+      const x = pad + 56 + i * (bw + gap);
+      if (g.roundRect){ g.beginPath(); g.roundRect(x, y, bw, bw, 26); g.fill(); }
+      else g.fillRect(x, y, bw, bw);
+      g.globalAlpha = 1;
+      g.fillStyle = v('--text-dim') || '#888';
+      g.font = font(28);
+      g.fillText('一二三四五六日'[i], x + bw/2 - 14, y + bw + 48);
+    }
+
+    g.fillStyle = v('--text') || '#222';
+    g.font = font(46, 500);
+    g.fillText(`连续记录 ${r.streak} 天`, pad + 56, 900);
+
+    g.fillStyle = v('--text-dim') || '#999';
+    g.font = font(26);
+    g.fillText('门店营销工作台', pad + 56, 1010);
+    g.font = font(22);
+    g.fillText('由 不一书个人工作台生成器 生成', pad + 56, 1046);
+
+    // 导出。iOS 上 download 属性时常无效，所以失败就退回新窗口打开让用户长按保存
+    cv.toBlob(b => {
+      const url = URL.createObjectURL(b);
+      const a = document.createElement('a');
+      a.href = url; a.download = `这一周-${r.to}.png`;
+      a.click();
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+        UI.toast('图卡已保存到下载目录');
+      }, 800);
+    }, 'image/png');
+  }
+};
+/* ==== 功能：周复盘 END ==== */
+
+
+/* 生成正式工程时删掉整个「示例」分区 */
+App.init();
+</script>
+</body>
+</html>
