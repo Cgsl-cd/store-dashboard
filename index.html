@@ -283,6 +283,32 @@ table.tb th{font-weight:500;color:var(--text-dim);font-size:12px}
 .imp-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .skill-info{background:var(--bg);border:1px solid var(--line);border-radius:calc(var(--radius) - 4px);padding:12px;font-size:14px;line-height:1.7}
 .sec-h{font-size:15px;font-weight:600;margin:14px 0 6px}
+
+/* ==== 门店走势图（坐标轴 + 指标切换 + 多指标叠加） ==== */
+.sdch-stores{margin-bottom:10px}
+.sdch-stores .chip .badge{margin-left:2px}
+.sdch-ctl{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.sdch-ctl-row{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.sdch-lbl{font-size:12px;color:var(--text-dim);line-height:32px;flex-shrink:0}
+.sdch-ctl-row .chips{margin-top:0;flex:1;min-width:0}
+.sdch-dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex-shrink:0;opacity:.45}
+.chip.on .sdch-dot{opacity:1}
+.sdch-range{font-size:12px;color:var(--text-dim);line-height:32px;margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sdch-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px}
+.sdch-lg{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-dim);white-space:nowrap}
+.sdch-lg i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.sdch-lg b{color:var(--text);font-weight:600}
+.sdch-lg .v{color:var(--text);font-variant-numeric:tabular-nums}
+.sdch-lg .d{font-size:11.5px;font-variant-numeric:tabular-nums}
+.sdch-lg .d.up{color:#3f7a4e}
+.sdch-lg .d.down{color:#b4530f}
+.sdch-chart{margin-top:4px}
+.sdch-chart svg{width:100%;height:auto;display:block;overflow:visible}
+.sdch-day{margin-top:4px;font-size:12.5px;color:var(--text-dim);line-height:1.75}
+.sdch-day b{color:var(--text);font-weight:600}
+.sdch-day .k{display:inline-block;margin-right:12px;white-space:nowrap}
+.sdch-day .k i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px}
+.sdch-note{font-size:12px;color:var(--text-dim);margin-top:6px;line-height:1.6}
 </style>
 </head>
 <body>
@@ -2566,9 +2592,9 @@ const Stores = {
     ['date',   ['日期','统计日期','数据日期','时间','date','日']],
     ['store',  ['门店名称','门店','店铺名称','店铺','商户名称','商家名称','商家','店名','store','shop']],
     ['gmv',    ['核销金额','交易额','实收金额','成交金额','支付金额','销售额','gmv','金额']],
-    ['redeem', ['核销份数','核销数量','核销人数','核销量','核销','到店核销','验券数','验券量']],
+    ['redeem', ['核销份数','核销数量','核销人数','核销量','核销','到店核销','验券数','验券量','消费笔数','消费份数','核销笔数','核销单数']],
     ['exp',    ['曝光人数','曝光量','曝光次数','曝光','展现量','展现人数','展现','浏览次数']],
-    ['visit',  ['进店访问','进店人数','进店','访问人数','访问量','店铺访问','主页访问','浏览量','uv']],
+    ['visit',  ['进店访问','进店人数','进店次数','进店','访问人数','访问次数','访问量','店铺访问','主页访问','浏览量','uv']],
     ['order',  ['下单人数','下单量','下单','订单数','订单量','购买人数','成交人数','支付人数','订单']],
     ['rating', ['门店评分','评分','星级','评价分','店铺评分','rating']]
   ],
@@ -2616,19 +2642,281 @@ const Stores = {
             : recs.length ? `数据积累中（已录 ${recs.length} 天，继续记录就能判断走势）` : '还没有录入数据';
     return out;
   },
-  /** 近 14 天曝光小折线，手画 SVG 不引库 */
-  spark(recs){
-    const today = Util.today(), pts = [];
-    for (let i = 13; i >= 0; i--) {
-      const d = this.shift(today, -i);
-      const r = recs.find(x => x.date === d);
-      if (r) pts.push(+r.exp || 0);
+  /* ── 走势图：坐标轴 + 指标按钮切换 + 多指标叠加（纯 SVG，不引外部库） ── */
+  METRICS: [
+    { k:'exp',    name:'曝光',     color:'#c2703d', fmt:'int'  },
+    { k:'visit',  name:'进店',     color:'#3f8a78', fmt:'int'  },
+    { k:'order',  name:'下单',     color:'#7a63b8', fmt:'int'  },
+    { k:'redeem', name:'核销',     color:'#3f6fa8', fmt:'int'  },
+    { k:'gmv',    name:'核销金额', color:'#b03a4a', fmt:'yuan' },
+    { k:'rating', name:'评分',     color:'#8a6a4f', fmt:'rate' }
+  ],
+  RANGES: [7, 14, 30],
+  _chart: null,
+  chartCfg(){
+    if (!this._chart) this._chart = { sid:'', metrics:['exp','gmv'], range:14, day:'' };
+    const c = this._chart;
+    const stores = Store.list('stores', (a,b) => (a._u||0) - (b._u||0));
+    const keys = this.METRICS.map(m => m.k);
+    c.metrics = (c.metrics || []).filter(k => keys.includes(k));
+    if (!c.metrics.length) c.metrics = ['exp'];
+    if (!this.RANGES.includes(c.range)) c.range = 14;
+    if (!c.sid || !stores.some(s => s.id === c.sid)) { c.sid = stores.length ? stores[0].id : ''; c.day = ''; }
+    return c;
+  },
+  pickChart(sid){ this.chartCfg(); this._chart.sid = sid; this._chart.day = ''; this.renderTrend(); },
+  toggleMetric(k){
+    const c = this.chartCfg();
+    const on = c.metrics.includes(k);
+    if (on && c.metrics.length === 1) return UI.toast('至少留一个指标');
+    c.metrics = on ? c.metrics.filter(x => x !== k) : [...c.metrics, k];
+    const order = this.METRICS.map(m => m.k);
+    c.metrics.sort((a,b) => order.indexOf(a) - order.indexOf(b));
+    this.renderTrend();
+  },
+  setRange(n){ if (!this.RANGES.includes(n)) return; this.chartCfg(); this._chart.range = n; this._chart.day = ''; this.renderTrend(); },
+  pickDay(d){ if (!d) return; this.chartCfg(); this._chart.day = d; this.renderTrend(); },
+
+  chartData(storeId, range){
+    const recs = Store.list('store_data').filter(r => r.storeId === storeId);
+    const byDate = {};
+    recs.forEach(r => { if (r && r.date && !byDate[r.date]) byDate[r.date] = r; });
+    const dates = Object.keys(byDate).sort();
+    const anchor = dates.length ? dates[dates.length - 1] : Util.today();   // 以最新数据日为终点，避免隔几天没录就整张图空掉
+    const days = [];
+    for (let i = range - 1; i >= 0; i--) days.push(this.shift(anchor, -i));
+    return { days, byDate, hasData: dates.length > 0 };
+  },
+  seriesOf(k, days, byDate){
+    const m = this.METRICS.find(x => x.k === k);
+    const vals = days.map(d => {
+      const r = byDate[d]; if (!r) return null;
+      if (k === 'rating') return (+r.rating || 0) > 0 ? +r.rating : null;
+      return +r[k] || 0;
+    });
+    return { k: m.k, name: m.name, color: m.color, fmt: m.fmt, vals };
+  },
+  niceStep(raw){
+    if (!(raw > 0)) return 1;
+    const p = Math.pow(10, Math.floor(Math.log10(raw)));
+    const f = raw / p;
+    const nf = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+    return nf * p;
+  },
+  axisFor(s){
+    const vs = s.vals.filter(v => v !== null);
+    if (!vs.length) return { min:0, max:4, step:1, ticks:[0,1,2,3,4], empty:true };
+    if (s.fmt === 'rate') {
+      const mn = Math.min(...vs), mx = Math.max(...vs);
+      const lo = Math.max(0, Math.round((mn - 0.1) * 10) / 10);
+      let hi = Math.round((mx + 0.1) * 10) / 10;
+      if (hi - lo < 0.4) hi = Math.round((lo + 0.4) * 10) / 10;
+      const step = Math.round((hi - lo) / 4 * 100) / 100;
+      return { min:lo, max:hi, step, ticks:[0,1,2,3,4].map(i => Math.round((lo + step * i) * 100) / 100) };
     }
-    if (pts.length < 2) return '';
-    const w = 240, h = 44, max = Math.max(...pts), min = Math.min(...pts), span = (max - min) || 1;
-    const coords = pts.map((v, i) => `${(i / (pts.length - 1) * w).toFixed(1)},${(h - 4 - (v - min) / span * (h - 8)).toFixed(1)}`).join(' ');
-    return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:260px;height:44px;display:block;margin-top:6px" preserveAspectRatio="none" aria-label="近14天曝光走势">
-      <polyline points="${coords}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+    const mx = Math.max(...vs, 0);
+    let step = this.niceStep(mx / 4);
+    if (step < 1) step = 1;
+    step = Number(step.toPrecision(6));
+    const max = step * 4;
+    return { min:0, max, step, ticks:[0,1,2,3,4].map(i => step * i) };
+  },
+  fmtMetric(k, v){
+    if (v === null || v === undefined) return '—';
+    if (k === 'gmv') return '¥' + (+v).toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+    if (k === 'rating') return (+v).toFixed(1);
+    return (+v).toLocaleString('zh-CN');
+  },
+  fmtTick(v, step){
+    const a = Math.abs(v);
+    if (a >= 10000) {
+      const x = v / 10000;
+      return (Math.abs(x - Math.round(x)) < 1e-9 ? String(Math.round(x)) : x.toFixed(1)) + '万';
+    }
+    if (Math.abs(v - Math.round(v)) < 1e-9) return String(Math.round(v));
+    return v.toFixed((step || 1) < 0.1 ? 2 : 1);
+  },
+
+  /** 生成图例 + 坐标图 + 当日数值；单个指标用真实刻度，两个一左一右双轴，三个及以上按各自峰值折算 % */
+  chartParts(store, cfg){
+    const cd = this.chartData(store.id, cfg.range);
+    const days = cd.days, byDate = cd.byDate, N = days.length;
+    const raw = cfg.metrics.map(k => this.seriesOf(k, days, byDate));
+    const any = raw.some(s => s.vals.some(v => v !== null));
+    if (!any) return { html: '<div class="empty sm">这段时间里还没有录入数据，先在上面录入或上传表格，图就会出来。</div>' };
+
+    const mode = raw.length === 1 ? 'single' : raw.length === 2 ? 'dual' : 'norm';
+    const W = 640, H = 240, padT = 24, padB = 30;
+    const padL = 50, padR = mode === 'dual' ? 50 : 16;
+    const pw = W - padL - padR, ph = H - padT - padB;
+
+    const axes = raw.map(s => {
+      if (mode === 'norm') {
+        const mx = Math.max(...s.vals.filter(v => v !== null), 0);
+        s._norm = s.vals.map(v => v === null ? null : (mx > 0 ? v / mx * 100 : 0));
+        return { min:0, max:100, step:25, ticks:[0,25,50,75,100], pct:true };
+      }
+      return this.axisFor(s);
+    });
+    const plotVals = raw.map((s, si) => mode === 'norm' ? s._norm : s.vals);
+    const xAt = i => padL + (N <= 1 ? pw / 2 : (i / (N - 1)) * pw);
+    const yAt = (v, ax) => padT + ph - ((v - ax.min) / ((ax.max - ax.min) || 1)) * ph;
+
+    /* 左侧刻度 + 横向网格 */
+    let g = '';
+    axes[0].ticks.forEach(t => {
+      const y = yAt(t, axes[0]);
+      g += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#e9dfd2" stroke-width="1"/>`;
+      g += `<text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" font-size="11" fill="#9c8f80">${axes[0].pct ? t + '%' : this.fmtTick(t, axes[0].step)}</text>`;
+    });
+    /* 坐标轴 */
+    g += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + ph}" stroke="#d3c6b6" stroke-width="1"/>`;
+    g += `<line x1="${padL}" y1="${padT + ph}" x2="${W - padR}" y2="${padT + ph}" stroke="#c4b6a3" stroke-width="1"/>`;
+    if (mode === 'dual') {
+      g += `<line x1="${W - padR}" y1="${padT}" x2="${W - padR}" y2="${padT + ph}" stroke="#d3c6b6" stroke-width="1"/>`;
+      axes[1].ticks.forEach(t => {
+        const y = yAt(t, axes[1]);
+        g += `<text x="${W - padR + 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="start" font-size="11" fill="#9c8f80">${this.fmtTick(t, axes[1].step)}</text>`;
+      });
+    }
+    /* 轴标题（用对应指标的颜色，方便对上左右轴） */
+    if (mode === 'dual') {
+      g += `<text x="${padL}" y="13" font-size="11.5" font-weight="600" fill="${raw[0].color}">${raw[0].name}（左轴）</text>`;
+      g += `<text x="${W - padR}" y="13" text-anchor="end" font-size="11.5" font-weight="600" fill="${raw[1].color}">${raw[1].name}（右轴）</text>`;
+    } else if (mode === 'norm') {
+      g += `<text x="${padL}" y="13" font-size="11.5" fill="#9c8f80">各指标 ÷ 自身峰值（%）</text>`;
+    } else {
+      g += `<text x="${padL}" y="13" font-size="11.5" font-weight="600" fill="${raw[0].color}">${raw[0].name}${raw[0].k === 'gmv' ? '（元）' : ''}</text>`;
+    }
+    /* X 轴日期 */
+    const stepX = Math.max(1, Math.ceil(N / 6));
+    const xIdx = [];
+    for (let i = 0; i < N; i += stepX) xIdx.push(i);
+    if (xIdx[xIdx.length - 1] !== N - 1) {
+      if (N - 1 - xIdx[xIdx.length - 1] < Math.ceil(stepX / 2)) xIdx.pop();
+      xIdx.push(N - 1);
+    }
+    xIdx.forEach(i => {
+      g += `<text x="${xAt(i).toFixed(1)}" y="${padT + ph + 19}" text-anchor="middle" font-size="11" fill="#9c8f80">${days[i].slice(5)}</text>`;
+    });
+
+    /* 当前选中的日期（默认最新有数据的一天） */
+    let active = cfg.day && days.includes(cfg.day) ? cfg.day : '';
+    if (!active) { for (let i = N - 1; i >= 0; i--) if (raw.some(s => s.vals[i] !== null)) { active = days[i]; break; } }
+    const ai = days.indexOf(active);
+    if (ai >= 0) {
+      const ax = xAt(ai);
+      g += `<line x1="${ax.toFixed(1)}" y1="${padT}" x2="${ax.toFixed(1)}" y2="${padT + ph}" stroke="#b9ab99" stroke-width="1" stroke-dasharray="3 3"/>`;
+    }
+
+    /* 折线 + 数据点（缺数据的天断开，不连假线） */
+    raw.forEach((s, si) => {
+      const vals = plotVals[si], ax = mode === 'dual' ? axes[si] : axes[0];
+      let seg = [], segs = [];
+      vals.forEach((v, i) => {
+        if (v === null) { if (seg.length) { segs.push(seg); seg = []; } return; }
+        seg.push([xAt(i), yAt(v, ax)]);
+      });
+      if (seg.length) segs.push(seg);
+      segs.forEach(sg => {
+        if (sg.length === 1) g += `<circle cx="${sg[0][0].toFixed(1)}" cy="${sg[0][1].toFixed(1)}" r="3" fill="${s.color}"/>`;
+        else g += `<polyline points="${sg.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      });
+      vals.forEach((v, i) => {
+        if (v === null) return;
+        const cx = xAt(i), cy = yAt(v, ax), on = days[i] === active;
+        g += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${on ? 4.2 : 2.4}" fill="${on ? s.color : '#fff'}" stroke="${s.color}" stroke-width="${on ? 2 : 1.6}"/>`;
+      });
+    });
+
+    /* 点哪天的竖条都能选中（手机上没有 hover，所以用点击） */
+    const bw = N > 1 ? pw / (N - 1) : pw;
+    days.forEach((d, i) => {
+      const cx = xAt(i);
+      const x0 = Math.max(padL, cx - bw / 2), x1 = Math.min(W - padR, cx + bw / 2);
+      g += `<rect x="${x0.toFixed(1)}" y="${padT}" width="${Math.max(6, x1 - x0).toFixed(1)}" height="${ph}" fill="transparent" style="cursor:pointer" onclick="Stores.pickDay('${d}')"><title>${d}</title></rect>`;
+    });
+
+    const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${Util.esc(store.name)} 的门店数据走势图" preserveAspectRatio="xMidYMid meet">${g}</svg>`;
+
+    /* 图例：最新值 + 相对区间首日的涨跌 */
+    const legend = raw.map(s => {
+      const vs = s.vals.filter(v => v !== null);
+      const first = vs.length ? vs[0] : null, latest = vs.length ? vs[vs.length - 1] : null;
+      let d = '';
+      if (vs.length >= 2) {
+        if (s.fmt === 'rate') {
+          const dv = latest - first;
+          if (Math.abs(dv) >= 0.05) d = `<span class="d ${dv > 0 ? 'up' : 'down'}">${dv > 0 ? '↑' : '↓'}${Math.abs(dv).toFixed(1)}</span>`;
+        } else if (first > 0) {
+          const p = (latest - first) / first * 100;
+          if (Math.abs(p) >= 0.05) d = `<span class="d ${p > 0 ? 'up' : 'down'}">${p > 0 ? '↑' : '↓'}${Math.abs(p).toFixed(1)}%</span>`;
+        }
+      }
+      return `<span class="sdch-lg"><i style="background:${s.color}"></i><b>${s.name}</b><span class="v">${this.fmtMetric(s.k, latest)}</span>${d}</span>`;
+    }).join('');
+
+    /* 选中那天的具体数值 */
+    let dayLine = '';
+    if (active) {
+      const r = byDate[active];
+      if (!r) dayLine = `<div class="sdch-day"><b>${active.slice(5)}</b> 这天没有录入数据</div>`;
+      else {
+        const parts = raw.map(s => {
+          const v = s.k === 'rating' ? ((+r.rating || 0) > 0 ? +r.rating : null) : (+r[s.k] || 0);
+          return `<span class="k"><i style="background:${s.color}"></i>${s.name} <b>${this.fmtMetric(s.k, v)}</b></span>`;
+        }).join('');
+        dayLine = `<div class="sdch-day"><b>${active.slice(5)}</b> 当日：${parts}</div>`;
+      }
+    }
+
+    return { html: `<div class="sdch-legend">${legend}</div><div class="sdch-chart">${svg}</div>${dayLine}` };
+  },
+
+  renderTrend(){
+    const el = document.getElementById('sdTrend'); if (!el) return;
+    const stores = Store.list('stores', (a,b) => (a._u||0) - (b._u||0));
+    if (!stores.length) { el.innerHTML = '<div class="empty">还没有门店。先在下面「我的门店」里添加一家，再开始录数据。</div>'; return; }
+    const cfg = this.chartCfg();
+    const store = stores.find(s => s.id === cfg.sid) || stores[0];
+    const a = this.analyze(store.id);
+    const recs = Store.list('store_data').filter(r => r.storeId === store.id);
+    const cls = a.verdict === 'up' ? 'up' : a.verdict === 'down' ? 'down' : a.verdict === 'flat' ? '' : 'warn';
+    const label = a.verdict === 'up' ? '上涨' : a.verdict === 'down' ? '下降' : a.verdict === 'flat' ? '持平' : (recs.length ? '数据积累中' : '暂无数据');
+    const g = v => (v === null || v === undefined) ? '' : `（${v >= 0 ? '↑' : '↓'}${Math.abs(v * 100).toFixed(0)}%）`;
+    const detail = recs.length
+      ? `<div class="node-sub">${a.verdict === 'none' ? '' : a.basis + '：'}曝光 ${this.fmt(a.recent.exp)}${g(a.expG)} · 核销 ${this.fmt(a.recent.redeem)} 份${g(a.redeemG)}</div>`
+      : '';
+
+    const storeChips = stores.length > 1 ? `<div class="chips sdch-stores">${stores.map(s => {
+      const x = this.analyze(s.id);
+      const c2 = x.verdict === 'up' ? 'up' : x.verdict === 'down' ? 'down' : x.verdict === 'flat' ? '' : 'warn';
+      const l2 = x.verdict === 'up' ? '上涨' : x.verdict === 'down' ? '下降' : x.verdict === 'flat' ? '持平' : (Store.list('store_data').some(r => r.storeId === s.id) ? '积累中' : '暂无数据');
+      return `<button class="chip ${s.id === store.id ? 'on' : ''}" onclick="Stores.pickChart('${Util.esc(s.id)}')">${Util.esc(s.name)}<span class="badge ${c2}">${l2}</span></button>`;
+    }).join('')}</div>` : '';
+
+    const chipsMetric = this.METRICS.map(m => `<button class="chip ${cfg.metrics.includes(m.k) ? 'on' : ''}" onclick="Stores.toggleMetric('${m.k}')"><i class="sdch-dot" style="background:${m.color}"></i>${m.name}</button>`).join('');
+    const chipsRange = this.RANGES.map(n => `<button class="chip ${cfg.range === n ? 'on' : ''}" onclick="Stores.setRange(${n})">近${n}天</button>`).join('');
+    const cd = this.chartData(store.id, cfg.range);
+    const rangeText = cd.days[0].slice(5) + ' ~ ' + cd.days[cd.days.length - 1].slice(5);
+
+    const parts = this.chartParts(store, cfg);
+    const note = cfg.metrics.length >= 3
+      ? '<div class="sdch-note">同时看 3 个及以上指标时，每条线按自身最高点折算成百分比（看走势强弱对比）；具体数值看上面的图例和下面所选日期。</div>'
+      : (cfg.metrics.length === 2 ? '<div class="sdch-note">两个指标同图：左轴 / 右轴各用各的刻度，数值看对应颜色的轴。点图上任意一天（或竖条）可以看那天的数。</div>' : '<div class="sdch-note">点图上任意一天（或竖条）可以看那天的数。</div>');
+
+    el.innerHTML = `${storeChips}
+      <div class="sdch-panel">
+        <div class="node-head">${Util.esc(store.name)} <span class="badge ${cls}">${label}</span></div>
+        ${detail}
+        <div class="node-sub"><b>${Util.esc(a.adv)}</b></div>
+        <div class="sdch-ctl">
+          <div class="sdch-ctl-row"><span class="sdch-lbl">指标</span><div class="chips">${chipsMetric}</div></div>
+          <div class="sdch-ctl-row"><span class="sdch-lbl">时间</span><div class="chips">${chipsRange}</div><span class="sdch-range">${rangeText}</span></div>
+        </div>
+        ${parts.html}
+        ${note}
+      </div>`;
   },
 
   /* ── 表格上传：自动识别 ── */
@@ -2641,6 +2929,8 @@ const Stores = {
   fieldOf(header){
     const n = this.norm(header);
     if (!n) return '';
+    // 编号 / ID 列不是门店名，也不是指标（如「美团门店ID」）
+    if (/(id|编号|编码|代码)$/.test(n)) return '';
     for (const [f, names] of this.FIELDS) if (names.some(x => this.norm(x) === n)) return f;
     for (const f of this.MATCH_ORDER) {
       const names = this.FIELDS.find(x => x[0] === f)[1];
@@ -2828,26 +3118,7 @@ const Stores = {
     const dt = document.getElementById('sdDate');
     if (dt && !dt.value) dt.value = Util.today();
 
-    const trend = document.getElementById('sdTrend');
-    if (trend) {
-      if (!stores.length) trend.innerHTML = '<div class="empty">还没有门店。先在下面「我的门店」里添加一家，再开始录数据。</div>';
-      else trend.innerHTML = stores.map(s => {
-        const a = this.analyze(s.id);
-        const recs = Store.list('store_data').filter(r => r.storeId === s.id);
-        const cls = a.verdict === 'up' ? 'up' : a.verdict === 'down' ? 'down' : a.verdict === 'flat' ? '' : 'warn';
-        const label = a.verdict === 'up' ? '上涨' : a.verdict === 'down' ? '下降' : a.verdict === 'flat' ? '持平' : (recs.length ? '数据积累中' : '暂无数据');
-        const g = v => (v === null || v === undefined) ? '' : `（${v >= 0 ? '↑' : '↓'}${Math.abs(v * 100).toFixed(0)}%）`;
-        const detail = recs.length
-          ? `<div class="node-sub">${a.verdict === 'none' ? '' : a.basis + '：'}曝光 ${this.fmt(a.recent.exp)}${g(a.expG)} · 核销 ${this.fmt(a.recent.redeem)} 份${g(a.redeemG)}</div>`
-          : '';
-        return `<div class="node-item">
-          <div class="node-head">${Util.esc(s.name)} <span class="badge ${cls}">${label}</span></div>
-          ${detail}
-          <div class="node-sub"><b>${Util.esc(a.adv)}</b></div>
-          ${this.spark(recs)}
-        </div>`;
-      }).join('');
-    }
+    this.renderTrend();
 
     const sl = document.getElementById('storeList');
     if (sl) sl.innerHTML = stores.length ? stores.map(s =>
