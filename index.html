@@ -2725,13 +2725,25 @@ const Stores = {
   MAIN_FIELDS: ['exp','visit','expVisitRate','order','visitOrderRate','checkin','dealOrders','gmv','consumeAmt'],
 
   fmt(n){ return (+n || 0).toLocaleString('zh-CN'); },
+  /** 旧数据缺转化率字段时按次数补算，避免图表显示 0 */
+  normalize(r){
+    if (!r) return r;
+    const o = Object.assign({}, r);
+    const pct = (a, b) => b > 0 ? Math.round(a / b * 10000) / 100 : 0;
+    if (!(+o.expVisitRate > 0) && +o.exp > 0 && +o.visit > 0) o.expVisitRate = pct(+o.visit, +o.exp);
+    if (!(+o.visitOrderRate > 0) && +o.visit > 0 && +o.order > 0) o.visitOrderRate = pct(+o.order, +o.visit);
+    return o;
+  },
+  recs(storeId){
+    return Store.list('store_data').filter(r => r.storeId === storeId).map(r => this.normalize(r));
+  },
   shift(ds, n){
     const d = new Date(ds + 'T00:00:00'); d.setDate(d.getDate() + n);
     return Util.dateOf(d);
   },
   /** 近 30 天 vs 前 30 天；数据不足时退回近 7 天 vs 前 7 天 */
   analyze(storeId){
-    const recs = Store.list('store_data').filter(r => r.storeId === storeId);
+    const recs = this.recs(storeId);
     const today = Util.today();
     const sum = arr => {
       const t = { exp:0, dealOrders:0, gmv:0, days:arr.length };
@@ -2804,7 +2816,7 @@ const Stores = {
   pickDay(d){ if (!d) return; this.chartCfg(); this._chart.day = d; this.renderTrend(); },
 
   chartData(storeId, range){
-    const recs = Store.list('store_data').filter(r => r.storeId === storeId);
+    const recs = this.recs(storeId);
     const byDate = {};
     recs.forEach(r => { if (r && r.date && !byDate[r.date]) byDate[r.date] = r; });
     const dates = Object.keys(byDate).sort();
@@ -3004,7 +3016,7 @@ const Stores = {
     const cfg = this.chartCfg();
     const store = stores.find(s => s.id === cfg.sid) || stores[0];
     const a = this.analyze(store.id);
-    const recs = Store.list('store_data').filter(r => r.storeId === store.id);
+    const recs = this.recs(store.id);
     const cls = a.verdict === 'up' ? 'up' : a.verdict === 'down' ? 'down' : a.verdict === 'flat' ? '' : 'warn';
     const label = a.verdict === 'up' ? '上涨' : a.verdict === 'down' ? '下降' : a.verdict === 'flat' ? '持平' : (recs.length ? '数据积累中' : '暂无数据');
     const g = v => (v === null || v === undefined) ? '' : `（${v >= 0 ? '↑' : '↓'}${Math.abs(v * 100).toFixed(0)}%）`;
@@ -3131,7 +3143,10 @@ const Stores = {
       const nums = {}; let hasNum = false;
       numCols.forEach(f => {
         const v = this.nval(cell(r, f));
-        nums[f] = v === null ? 0 : Math.max(0, v);
+        let n = v === null ? 0 : Math.max(0, v);
+        // 单元格是小数比例（0.0372）时换算成百分数（3.72%）
+        if ((f === 'expVisitRate' || f === 'visitOrderRate') && n > 0 && n < 1) n = Math.round(n * 10000) / 100;
+        nums[f] = n;
         if (v !== null) hasNum = true;
       });
       if (!hasNum) { skipped.push({ row: i + 1, why: '没有数字' }); continue; }
@@ -3261,7 +3276,7 @@ const Stores = {
 
     const rc = document.getElementById('sdRecent');
     if (rc) {
-      const recs = Store.list('store_data', (a,b) => (b.date||'').localeCompare(a.date||'')).slice(0, 12);
+      const recs = Store.list('store_data', (a,b) => (b.date||'').localeCompare(a.date||'')).slice(0, 12).map(r => this.normalize(r));
       const nameOf = id => (stores.find(s => s.id === id) || {}).name || '（已删门店）';
       rc.innerHTML = recs.length ? recs.map(r => `<div class="item">
         <span class="grow"><b>${Util.esc(nameOf(r.storeId))}</b> · ${Util.esc(r.date)}<br>
