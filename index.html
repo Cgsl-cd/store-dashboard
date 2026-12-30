@@ -434,35 +434,38 @@ table.tb th{font-weight:500;color:var(--text-dim);font-size:12px}
         <div class="grid2">
           <div class="field"><label>门店</label><select id="sdStore"></select></div>
           <div class="field"><label>日期</label><input type="date" id="sdDate"></div>
-          <div class="field"><label>曝光人数</label><input type="number" id="sdExp" inputmode="numeric" placeholder="0"></div>
-          <div class="field"><label>进店访问</label><input type="number" id="sdVisit" inputmode="numeric" placeholder="0"></div>
-          <div class="field"><label>下单人数</label><input type="number" id="sdOrder" inputmode="numeric" placeholder="0"></div>
-          <div class="field"><label>核销份数</label><input type="number" id="sdRedeem" inputmode="numeric" placeholder="0"></div>
-          <div class="field"><label>核销金额（元）</label><input type="number" id="sdGmv" inputmode="decimal" placeholder="0"></div>
-          <div class="field"><label>门店评分</label><input type="number" id="sdRating" inputmode="decimal" step="0.1" placeholder="4.8"></div>
+          <div class="field"><label>曝光次数</label><input type="number" id="sdExp" inputmode="numeric" placeholder="0"></div>
+          <div class="field"><label>访问次数</label><input type="number" id="sdVisit" inputmode="numeric" placeholder="0"></div>
+          <div class="field"><label>曝光-访问转化率</label><input type="number" id="sdExpVisitRate" inputmode="decimal" step="0.01" placeholder="% 留空自动算"></div>
+          <div class="field"><label>购买人数</label><input type="number" id="sdOrder" inputmode="numeric" placeholder="0"></div>
+          <div class="field"><label>访问-购买转化率</label><input type="number" id="sdVisitOrderRate" inputmode="decimal" step="0.01" placeholder="% 留空自动算"></div>
+          <div class="field"><label>打卡人数</label><input type="number" id="sdCheckin" inputmode="numeric" placeholder="0"></div>
+          <div class="field"><label>成交订单数</label><input type="number" id="sdDealOrders" inputmode="numeric" placeholder="0"></div>
+          <div class="field"><label>成交金额(优惠后)</label><input type="number" id="sdGmv" inputmode="decimal" placeholder="0 元"></div>
+          <div class="field"><label>消费金额</label><input type="number" id="sdConsumeAmt" inputmode="decimal" placeholder="0 元"></div>
         </div>
         <div class="row" style="margin-top:12px">
           <button class="btn" onclick="Stores.saveData()">保存这一天的数据</button>
         </div>
-        <p class="hint">同一天重复保存会覆盖更新；没有的项留空按 0 算。</p>
+        <p class="hint">转化率填百分数（如 3.72），留空时按「访问次数 ÷ 曝光次数」「购买人数 ÷ 访问次数」自动算；两项金额单位为元。同一天重复保存会覆盖更新；没有的项留空按 0 算。</p>
       </div>
 
       <div class="card wide">
         <h2>📥 上传表格自动识别</h2>
-        <p class="hint" style="margin-top:0;margin-bottom:10px">从美团 / 点评 / 抖音后台导出的表格（.xlsx / .csv）直接传上来，自动识别日期、门店、曝光、进店、下单、核销、金额、评分；先给你看识别结果，确认后再写入。</p>
+        <p class="hint" style="margin-top:0;margin-bottom:10px">从美团 / 点评 / 抖音后台导出的表格（.xlsx / .csv）直接传上来，自动识别日期、门店、曝光次数、访问次数、曝光-访问转化率、购买人数、访问-购买转化率、打卡人数、成交订单数、成交金额(优惠后)、消费金额；先给你看识别结果，确认后再写入。</p>
         <div class="row wrap">
           <button class="btn ghost" onclick="document.getElementById('storeFile').click()">选择表格上传</button>
           <input type="file" id="storeFile" accept=".xlsx,.csv,.txt" style="display:none" onchange="Stores.uploadFile(this)">
           <span class="muted" id="storeFileName" style="min-width:0;overflow:hidden;text-overflow:ellipsis"></span>
         </div>
         <div id="sdImport"></div>
-        <p class="hint">表头叫「日期 / 统计日期、门店 / 门店名称、曝光人数、进店访问、下单人数、核销份数、核销金额、评分」之类都能认；带「合计 / 汇总」的行会自动跳过。表格里没有门店列时，按上面选中的门店导入。</p>
+        <p class="hint">表头与后台取数报表一致即可直接认出；转化率列没有时会自动按次数计算。带「合计 / 汇总」的行会自动跳过。表格里没有门店列时，按上面选中的门店导入。</p>
       </div>
 
       <div class="card wide">
         <h2>📈 门店走势判断</h2>
         <div id="sdTrend"></div>
-        <p class="hint">规则：近 30 天整体上涨 → 只需出线下引流方案；整体下降 → 评估是否介入线上营销引流方案。数据不足 30 天时先按近 7 天对比。</p>
+        <p class="hint">规则：近 30 天「曝光次数 + 成交订单数」整体上涨 → 只需出线下引流方案；整体下降 → 评估是否介入线上营销引流方案。数据不足 30 天时先按近 7 天对比。</p>
       </div>
 
       <div class="card">
@@ -2537,7 +2540,11 @@ ${extra.trim() ? `<h2 style="font-size:16px">五、补充分析 / 下周动作</
     g.items.forEach(it => {
       Store.upsert('store_data', {
         id: store.id + '__' + it.date, storeId: store.id, date: it.date,
-        exp: it.exp, visit: it.visit, order: it.order, redeem: it.redeem, gmv: it.gmv, rating: it.rating
+        exp: it.exp, visit: it.visit, expVisitRate: it.expVisitRate,
+        order: it.order, visitOrderRate: it.visitOrderRate,
+        checkin: it.checkin, dealOrders: it.dealOrders,
+        gmv: it.gmv, consumeAmt: it.consumeAmt,
+        redeem: it.redeem, rating: it.rating
       });
       n++;
     });
@@ -2700,15 +2707,22 @@ const Stores = {
   FIELDS: [
     ['date',   ['日期','统计日期','数据日期','时间','date','日']],
     ['store',  ['门店名称','门店','店铺名称','店铺','商户名称','商家名称','商家','店名','store','shop']],
-    ['gmv',    ['核销金额','交易额','实收金额','成交金额','支付金额','销售额','gmv','金额']],
-    ['redeem', ['核销份数','核销数量','核销人数','核销量','核销','到店核销','验券数','验券量','消费笔数','消费份数','核销笔数','核销单数']],
-    ['exp',    ['曝光人数','曝光量','曝光次数','曝光','展现量','展现人数','展现','浏览次数']],
-    ['visit',  ['进店访问','进店人数','进店次数','进店','访问人数','访问次数','访问量','店铺访问','主页访问','浏览量','uv']],
-    ['order',  ['下单人数','下单量','下单','订单数','订单量','购买人数','成交人数','支付人数','订单']],
-    ['rating', ['门店评分','评分','星级','评价分','店铺评分','rating']]
+    ['exp',    ['曝光次数','曝光人数','曝光量','曝光','展现量','展现人数','展现','浏览次数']],
+    ['visit',  ['访问次数','进店访问','进店人数','进店次数','进店','访问人数','访问量','店铺访问','主页访问','浏览量','uv']],
+    ['expVisitRate', ['曝光-访问转化率','曝光访问转化率','曝光转化率','访问率','ctr']],
+    ['order',  ['购买人数','下单人数','下单量','下单','成交人数','支付人数','订单数','订单量','订单']],
+    ['visitOrderRate', ['访问-购买转化率','访问购买转化率','购买转化率','下单转化率','cvr']],
+    ['checkin',['打卡人数','打卡数','打卡量','打卡']],
+    ['dealOrders',['成交订单数','成交订单笔数','成交订单','成交单数','成交笔数','订单总数']],
+    ['gmv',    ['成交金额(优惠后)','成交金额','核销金额','交易额','实收金额','支付金额','销售额','gmv','金额']],
+    ['consumeAmt',['消费金额','消费额','实付金额']],
+    // 兼容静默保存，供客户周报沿用；不在门店数据板块展示
+    ['redeem', ['消费笔数','消费份数','核销笔数','核销份数','核销数量','核销人数','核销量','核销','到店核销','验券数','验券量']],
+    ['rating', ['美团星级','门店评分','评分','星级','评价分','店铺评分','rating']]
   ],
-  MATCH_ORDER: ['gmv','redeem','exp','visit','order','rating','store'],
-  ALIAS: { date:'日期', store:'门店', gmv:'核销金额', redeem:'核销份数', exp:'曝光', visit:'进店', order:'下单', rating:'评分' },
+  MATCH_ORDER: ['expVisitRate','visitOrderRate','gmv','consumeAmt','dealOrders','checkin','exp','visit','order','redeem','rating','store'],
+  ALIAS: { date:'日期', store:'门店', exp:'曝光次数', visit:'访问次数', expVisitRate:'曝光-访问转化率', order:'购买人数', visitOrderRate:'访问-购买转化率', checkin:'打卡人数', dealOrders:'成交订单数', gmv:'成交金额(优惠后)', consumeAmt:'消费金额' },
+  MAIN_FIELDS: ['exp','visit','expVisitRate','order','visitOrderRate','checkin','dealOrders','gmv','consumeAmt'],
 
   fmt(n){ return (+n || 0).toLocaleString('zh-CN'); },
   shift(ds, n){
@@ -2720,8 +2734,8 @@ const Stores = {
     const recs = Store.list('store_data').filter(r => r.storeId === storeId);
     const today = Util.today();
     const sum = arr => {
-      const t = { exp:0, redeem:0, gmv:0, days:arr.length };
-      arr.forEach(r => { t.exp += (+r.exp||0); t.redeem += (+r.redeem||0); t.gmv += (+r.gmv||0); });
+      const t = { exp:0, dealOrders:0, gmv:0, days:arr.length };
+      arr.forEach(r => { t.exp += (+r.exp||0); t.dealOrders += (+r.dealOrders||0); t.gmv += (+r.gmv||0); });
       return t;
     };
     const pick = (from, to) => recs.filter(r => r.date >= from && r.date <= to);
@@ -2734,14 +2748,14 @@ const Stores = {
       basis  = '近7天';
     }
     const a = sum(recent), b = sum(prev);
-    const out = { basis, total: recs.length, verdict:'none', adv:'', expG:null, redeemG:null, recent:a, prev:b };
+    const out = { basis, total: recs.length, verdict:'none', adv:'', expG:null, ordersG:null, recent:a, prev:b };
     if (recent.length >= 2 && prev.length >= 2) {
       const g1 = b.exp > 0 ? (a.exp - b.exp) / b.exp : null;
-      const g2 = b.redeem > 0 ? (a.redeem - b.redeem) / b.redeem : null;
+      const g2 = b.dealOrders > 0 ? (a.dealOrders - b.dealOrders) / b.dealOrders : null;
       const gs = [g1, g2].filter(x => x !== null);
       if (gs.length) {
         const avg = gs.reduce((s,x) => s + x, 0) / gs.length;
-        out.expG = g1; out.redeemG = g2;
+        out.expG = g1; out.ordersG = g2;
         out.verdict = avg > 0.02 ? 'up' : (avg < -0.02 ? 'down' : 'flat');
       }
     }
@@ -2753,12 +2767,15 @@ const Stores = {
   },
   /* ── 走势图：坐标轴 + 指标按钮切换 + 多指标叠加（纯 SVG，不引外部库） ── */
   METRICS: [
-    { k:'exp',    name:'曝光',     color:'#c2703d', fmt:'int'  },
-    { k:'visit',  name:'进店',     color:'#3f8a78', fmt:'int'  },
-    { k:'order',  name:'下单',     color:'#7a63b8', fmt:'int'  },
-    { k:'redeem', name:'核销',     color:'#3f6fa8', fmt:'int'  },
-    { k:'gmv',    name:'核销金额', color:'#b03a4a', fmt:'yuan' },
-    { k:'rating', name:'评分',     color:'#8a6a4f', fmt:'rate' }
+    { k:'exp',            name:'曝光次数',        color:'#c2703d', fmt:'int'  },
+    { k:'visit',          name:'访问次数',        color:'#3f8a78', fmt:'int'  },
+    { k:'expVisitRate',   name:'曝光-访问转化率', color:'#d2963b', fmt:'pct'  },
+    { k:'order',          name:'购买人数',        color:'#7a63b8', fmt:'int'  },
+    { k:'visitOrderRate', name:'访问-购买转化率', color:'#5b8fc4', fmt:'pct'  },
+    { k:'checkin',        name:'打卡人数',        color:'#b06a8a', fmt:'int'  },
+    { k:'dealOrders',     name:'成交订单数',      color:'#3f6fa8', fmt:'int'  },
+    { k:'gmv',            name:'成交金额(优惠后)', color:'#b03a4a', fmt:'yuan' },
+    { k:'consumeAmt',     name:'消费金额',        color:'#6f8c5b', fmt:'yuan' }
   ],
   RANGES: [7, 14, 30],
   _chart: null,
@@ -2800,7 +2817,6 @@ const Stores = {
     const m = this.METRICS.find(x => x.k === k);
     const vals = days.map(d => {
       const r = byDate[d]; if (!r) return null;
-      if (k === 'rating') return (+r.rating || 0) > 0 ? +r.rating : null;
       return +r[k] || 0;
     });
     return { k: m.k, name: m.name, color: m.color, fmt: m.fmt, vals };
@@ -2815,13 +2831,11 @@ const Stores = {
   axisFor(s){
     const vs = s.vals.filter(v => v !== null);
     if (!vs.length) return { min:0, max:4, step:1, ticks:[0,1,2,3,4], empty:true };
-    if (s.fmt === 'rate') {
-      const mn = Math.min(...vs), mx = Math.max(...vs);
-      const lo = Math.max(0, Math.round((mn - 0.1) * 10) / 10);
-      let hi = Math.round((mx + 0.1) * 10) / 10;
-      if (hi - lo < 0.4) hi = Math.round((lo + 0.4) * 10) / 10;
-      const step = Math.round((hi - lo) / 4 * 100) / 100;
-      return { min:lo, max:hi, step, ticks:[0,1,2,3,4].map(i => Math.round((lo + step * i) * 100) / 100) };
+    if (s.fmt === 'pct') {
+      const mx = Math.max(...vs, 0);
+      let step = this.niceStep(Math.max(mx / 4, 0.25));
+      step = Number(step.toPrecision(6));
+      return { min:0, max:step * 4, step, ticks:[0,1,2,3,4].map(i => step * i), pct:true };
     }
     const mx = Math.max(...vs, 0);
     let step = this.niceStep(mx / 4);
@@ -2832,18 +2846,19 @@ const Stores = {
   },
   fmtMetric(k, v){
     if (v === null || v === undefined) return '—';
-    if (k === 'gmv') return '¥' + (+v).toLocaleString('zh-CN', { maximumFractionDigits: 0 });
-    if (k === 'rating') return (+v).toFixed(1);
+    if (k === 'gmv' || k === 'consumeAmt') return '¥' + (+v).toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+    if (k === 'expVisitRate' || k === 'visitOrderRate') return (+v).toFixed(2).replace(/0+$/, '').replace(/\.$/, '') + '%';
     return (+v).toLocaleString('zh-CN');
   },
-  fmtTick(v, step){
+  fmtTick(v, step, pct){
+    let s;
     const a = Math.abs(v);
     if (a >= 10000) {
       const x = v / 10000;
-      return (Math.abs(x - Math.round(x)) < 1e-9 ? String(Math.round(x)) : x.toFixed(1)) + '万';
-    }
-    if (Math.abs(v - Math.round(v)) < 1e-9) return String(Math.round(v));
-    return v.toFixed((step || 1) < 0.1 ? 2 : 1);
+      s = (Math.abs(x - Math.round(x)) < 1e-9 ? String(Math.round(x)) : x.toFixed(1)) + '万';
+    } else if (Math.abs(v - Math.round(v)) < 1e-9) s = String(Math.round(v));
+    else s = v.toFixed((step || 1) < 0.1 ? 2 : 1);
+    return pct ? s + '%' : s;
   },
 
   /** 生成图例 + 坐标图 + 当日数值；单个指标用真实刻度，两个一左一右双轴，三个及以上按各自峰值折算 % */
@@ -2855,7 +2870,8 @@ const Stores = {
     if (!any) return { html: '<div class="empty sm">这段时间里还没有录入数据，先在上面录入或上传表格，图就会出来。</div>' };
 
     const mode = raw.length === 1 ? 'single' : raw.length === 2 ? 'dual' : 'norm';
-    const W = 640, H = 240, padT = 24, padB = 30;
+    const dense = N > 14;
+    const W = 640, H = dense ? 272 : 240, padT = 24, padB = dense ? 62 : 30;
     const padL = 50, padR = mode === 'dual' ? 50 : 16;
     const pw = W - padL - padR, ph = H - padT - padB;
 
@@ -2876,7 +2892,7 @@ const Stores = {
     axes[0].ticks.forEach(t => {
       const y = yAt(t, axes[0]);
       g += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#e9dfd2" stroke-width="1"/>`;
-      g += `<text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" font-size="11" fill="#9c8f80">${axes[0].pct ? t + '%' : this.fmtTick(t, axes[0].step)}</text>`;
+      g += `<text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" font-size="11" fill="#9c8f80">${this.fmtTick(t, axes[0].step, axes[0].pct)}</text>`;
     });
     /* 坐标轴 */
     g += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + ph}" stroke="#d3c6b6" stroke-width="1"/>`;
@@ -2885,7 +2901,7 @@ const Stores = {
       g += `<line x1="${W - padR}" y1="${padT}" x2="${W - padR}" y2="${padT + ph}" stroke="#d3c6b6" stroke-width="1"/>`;
       axes[1].ticks.forEach(t => {
         const y = yAt(t, axes[1]);
-        g += `<text x="${W - padR + 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="start" font-size="11" fill="#9c8f80">${this.fmtTick(t, axes[1].step)}</text>`;
+        g += `<text x="${W - padR + 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="start" font-size="11" fill="#9c8f80">${this.fmtTick(t, axes[1].step, axes[1].pct)}</text>`;
       });
     }
     /* 轴标题（用对应指标的颜色，方便对上左右轴） */
@@ -2895,19 +2911,18 @@ const Stores = {
     } else if (mode === 'norm') {
       g += `<text x="${padL}" y="13" font-size="11.5" fill="#9c8f80">各指标 ÷ 自身峰值（%）</text>`;
     } else {
-      g += `<text x="${padL}" y="13" font-size="11.5" font-weight="600" fill="${raw[0].color}">${raw[0].name}${raw[0].k === 'gmv' ? '（元）' : ''}</text>`;
+      g += `<text x="${padL}" y="13" font-size="11.5" font-weight="600" fill="${raw[0].color}">${raw[0].name}${raw[0].fmt === 'pct' ? '（%）' : raw[0].fmt === 'yuan' ? '（元）' : ''}</text>`;
     }
-    /* X 轴日期 */
-    const stepX = Math.max(1, Math.ceil(N / 6));
-    const xIdx = [];
-    for (let i = 0; i < N; i += stepX) xIdx.push(i);
-    if (xIdx[xIdx.length - 1] !== N - 1) {
-      if (N - 1 - xIdx[xIdx.length - 1] < Math.ceil(stepX / 2)) xIdx.pop();
-      xIdx.push(N - 1);
+    /* X 轴日期：每个日期都标注，不做间隔省略 */
+    for (let i = 0; i < N; i++) {
+      const x = xAt(i).toFixed(1);
+      if (dense) {
+        const y = padT + ph + 14;
+        g += `<text x="${x}" y="${y}" text-anchor="end" font-size="9" fill="#9c8f80" transform="rotate(-45 ${x} ${y})">${days[i].slice(5)}</text>`;
+      } else {
+        g += `<text x="${x}" y="${padT + ph + 19}" text-anchor="middle" font-size="11" fill="#9c8f80">${days[i].slice(5)}</text>`;
+      }
     }
-    xIdx.forEach(i => {
-      g += `<text x="${xAt(i).toFixed(1)}" y="${padT + ph + 19}" text-anchor="middle" font-size="11" fill="#9c8f80">${days[i].slice(5)}</text>`;
-    });
 
     /* 当前选中的日期（默认最新有数据的一天） */
     let active = cfg.day && days.includes(cfg.day) ? cfg.day : '';
@@ -2954,9 +2969,9 @@ const Stores = {
       const first = vs.length ? vs[0] : null, latest = vs.length ? vs[vs.length - 1] : null;
       let d = '';
       if (vs.length >= 2) {
-        if (s.fmt === 'rate') {
+        if (s.fmt === 'pct') {
           const dv = latest - first;
-          if (Math.abs(dv) >= 0.05) d = `<span class="d ${dv > 0 ? 'up' : 'down'}">${dv > 0 ? '↑' : '↓'}${Math.abs(dv).toFixed(1)}</span>`;
+          if (Math.abs(dv) >= 0.05) d = `<span class="d ${dv > 0 ? 'up' : 'down'}">${dv > 0 ? '↑' : '↓'}${Math.abs(dv).toFixed(2)}%</span>`;
         } else if (first > 0) {
           const p = (latest - first) / first * 100;
           if (Math.abs(p) >= 0.05) d = `<span class="d ${p > 0 ? 'up' : 'down'}">${p > 0 ? '↑' : '↓'}${Math.abs(p).toFixed(1)}%</span>`;
@@ -2972,7 +2987,7 @@ const Stores = {
       if (!r) dayLine = `<div class="sdch-day"><b>${active.slice(5)}</b> 这天没有录入数据</div>`;
       else {
         const parts = raw.map(s => {
-          const v = s.k === 'rating' ? ((+r.rating || 0) > 0 ? +r.rating : null) : (+r[s.k] || 0);
+          const v = +r[s.k] || 0;
           return `<span class="k"><i style="background:${s.color}"></i>${s.name} <b>${this.fmtMetric(s.k, v)}</b></span>`;
         }).join('');
         dayLine = `<div class="sdch-day"><b>${active.slice(5)}</b> 当日：${parts}</div>`;
@@ -2994,7 +3009,7 @@ const Stores = {
     const label = a.verdict === 'up' ? '上涨' : a.verdict === 'down' ? '下降' : a.verdict === 'flat' ? '持平' : (recs.length ? '数据积累中' : '暂无数据');
     const g = v => (v === null || v === undefined) ? '' : `（${v >= 0 ? '↑' : '↓'}${Math.abs(v * 100).toFixed(0)}%）`;
     const detail = recs.length
-      ? `<div class="node-sub">${a.verdict === 'none' ? '' : a.basis + '：'}曝光 ${this.fmt(a.recent.exp)}${g(a.expG)} · 核销 ${this.fmt(a.recent.redeem)} 份${g(a.redeemG)}</div>`
+      ? `<div class="node-sub">${a.verdict === 'none' ? '' : a.basis + '：'}曝光次数 ${this.fmt(a.recent.exp)}${g(a.expG)} · 成交订单数 ${this.fmt(a.recent.dealOrders)}${g(a.ordersG)}</div>`
       : '';
 
     const storeChips = stores.length > 1 ? `<div class="chips sdch-stores">${stores.map(s => {
@@ -3043,7 +3058,7 @@ const Stores = {
     for (const [f, names] of this.FIELDS) if (names.some(x => this.norm(x) === n)) return f;
     for (const f of this.MATCH_ORDER) {
       const names = this.FIELDS.find(x => x[0] === f)[1];
-      if (['redeem','exp','visit','order','rating'].includes(f) && /率|占比|均|客单|环比|同比|目标|完成/.test(n)) continue;
+      if (['redeem','exp','visit','order','rating','dealOrders','checkin','gmv','consumeAmt'].includes(f) && /率|占比|均|客单|环比|同比|目标|完成/.test(n)) continue;
       if (names.some(x => { const a = this.norm(x); return a.length >= 2 && n.includes(a); })) return f;
     }
     if (/日期|^date$/.test(n)) return 'date';
@@ -3089,10 +3104,10 @@ const Stores = {
   buildPlan(rows, opts){
     opts = opts || {};
     const head = this.findHeader(rows);
-    if (!head) throw new Error('没认出表头：表格里要有日期、曝光、进店、下单、核销、金额、评分、门店这类列名');
+    if (!head) throw new Error('没认出表头：表格里要有日期、曝光次数、访问次数、购买人数、成交订单数、成交金额、门店这类列名');
     const map = head.map;
-    const numCols = ['exp','visit','order','redeem','gmv','rating'].filter(f => map[f] !== undefined);
-    if (!numCols.length) throw new Error('认出了表头，但没找到数字列（曝光 / 进店 / 下单 / 核销 / 金额 / 评分）');
+    const numCols = this.MAIN_FIELDS.concat(['redeem','rating']).filter(f => map[f] !== undefined);
+    if (!numCols.length) throw new Error('认出了表头，但没找到数字列（曝光次数 / 访问次数 / 购买人数 / 成交订单数 / 成交金额 / 消费金额）');
     let selStore;
     if (opts.selStore !== undefined) selStore = opts.selStore;
     else { const sel = document.getElementById('sdStore'); selStore = sel ? Store.list('stores').find(s => s.id === sel.value) : null; }
@@ -3133,15 +3148,21 @@ const Stores = {
         warnings.push(`第 ${i + 1} 行和前面同门店同日期，以后出现的为准`);
       }
       dup[key] = items.length;
+      const exp = nums.exp || 0, visit = nums.visit || 0, order = nums.order || 0;
+      const rate = (a, b) => b > 0 ? Math.round(a / b * 10000) / 100 : 0;
       items.push({
         storeId: store ? store.id : '', storeName, isNew: !store, date,
-        exp: nums.exp || 0, visit: nums.visit || 0, order: nums.order || 0,
-        redeem: nums.redeem || 0, gmv: nums.gmv || 0, rating: nums.rating || 0
+        exp, visit, order,
+        expVisitRate: (map.expVisitRate !== undefined && nums.expVisitRate > 0) ? nums.expVisitRate : rate(visit, exp),
+        visitOrderRate: (map.visitOrderRate !== undefined && nums.visitOrderRate > 0) ? nums.visitOrderRate : rate(order, visit),
+        checkin: nums.checkin || 0, dealOrders: nums.dealOrders || 0,
+        gmv: nums.gmv || 0, consumeAmt: nums.consumeAmt || 0,
+        redeem: nums.redeem || 0, rating: nums.rating || 0
       });
     }
     const list = items.filter(Boolean);
     if (!list.length) throw new Error('表头认出来了，但下面没有可导入的数据行');
-    const cols = Object.keys(map).map(f => ({
+    const cols = this.MAIN_FIELDS.filter(f => map[f] !== undefined).map(f => ({
       field: f, label: this.ALIAS[f] || f, header: String((rows[head.row] || [])[map[f]] || '').trim()
     }));
     return { cols, items: list, warnings, skipped, newStores: [...newStores] };
@@ -3162,8 +3183,8 @@ const Stores = {
     if (overlap) h += `<div class="imp-warn">其中 ${overlap} 行和已录入的数据同门店同日期，确认后会覆盖更新。</div>`;
     if (p.warnings.length) h += p.warnings.map(w => `<div class="imp-warn">⚠ ${Util.esc(w)}</div>`).join('');
     if (p.skipped.length) h += `<div class="hint">已跳过 ${p.skipped.length} 行：${Util.esc(p.skipped.slice(0, 3).map(x => `第${x.row}行（${x.why}）`).join('、'))}${p.skipped.length > 3 ? ' 等' : ''}</div>`;
-    h += `<div class="table-wrap" style="margin-top:10px"><table class="tb"><tr><th>门店</th><th>日期</th><th>曝光</th><th>进店</th><th>下单</th><th>核销</th><th>金额</th><th>评分</th></tr>
-      ${p.items.slice(0, 8).map(it => `<tr><td>${Util.esc(it.storeName)}</td><td>${Util.esc(it.date)}</td><td>${this.fmt(it.exp)}</td><td>${this.fmt(it.visit)}</td><td>${this.fmt(it.order)}</td><td>${this.fmt(it.redeem)}</td><td>${it.gmv ? '¥' + this.fmt(it.gmv) : '—'}</td><td>${it.rating ? it.rating.toFixed(1) : '—'}</td></tr>`).join('')}
+    h += `<div class="table-wrap" style="margin-top:10px"><table class="tb"><tr><th>门店</th><th>日期</th><th>曝光次数</th><th>访问次数</th><th>曝光-访问转化率</th><th>购买人数</th><th>访问-购买转化率</th><th>打卡人数</th><th>成交订单数</th><th>成交金额(优惠后)</th><th>消费金额</th></tr>
+      ${p.items.slice(0, 8).map(it => `<tr><td>${Util.esc(it.storeName)}</td><td>${Util.esc(it.date)}</td><td>${this.fmt(it.exp)}</td><td>${this.fmt(it.visit)}</td><td>${(+it.expVisitRate || 0).toFixed(2)}%</td><td>${this.fmt(it.order)}</td><td>${(+it.visitOrderRate || 0).toFixed(2)}%</td><td>${this.fmt(it.checkin)}</td><td>${this.fmt(it.dealOrders)}</td><td>¥${this.fmt(it.gmv)}</td><td>¥${this.fmt(it.consumeAmt)}</td></tr>`).join('')}
       </table></div>
       ${p.items.length > 8 ? `<div class="hint">只预览前 8 行，共 ${p.items.length} 行</div>` : ''}
       <div class="row wrap" style="margin-top:10px">
@@ -3204,7 +3225,11 @@ const Stores = {
       }
       Store.upsert('store_data', {
         id: sid + '__' + it.date, storeId: sid, date: it.date,
-        exp: it.exp, visit: it.visit, order: it.order, redeem: it.redeem, gmv: it.gmv, rating: it.rating
+        exp: it.exp, visit: it.visit, expVisitRate: it.expVisitRate,
+        order: it.order, visitOrderRate: it.visitOrderRate,
+        checkin: it.checkin, dealOrders: it.dealOrders,
+        gmv: it.gmv, consumeAmt: it.consumeAmt,
+        redeem: it.redeem, rating: it.rating
       });
       n++;
     });
@@ -3240,7 +3265,7 @@ const Stores = {
       const nameOf = id => (stores.find(s => s.id === id) || {}).name || '（已删门店）';
       rc.innerHTML = recs.length ? recs.map(r => `<div class="item">
         <span class="grow"><b>${Util.esc(nameOf(r.storeId))}</b> · ${Util.esc(r.date)}<br>
-        <span class="muted">曝光 ${this.fmt(r.exp)} · 进店 ${this.fmt(r.visit)} · 下单 ${this.fmt(r.order)} · 核销 ${this.fmt(r.redeem)} · 金额 ¥${this.fmt(r.gmv)}${r.rating ? ' · 评分 ' + (+r.rating).toFixed(1) : ''}</span></span>
+        <span class="muted">曝光次数 ${this.fmt(r.exp)} · 访问次数 ${this.fmt(r.visit)} · 曝光-访问转化率 ${(+r.expVisitRate || 0).toFixed(2)}% · 购买人数 ${this.fmt(r.order)} · 访问-购买转化率 ${(+r.visitOrderRate || 0).toFixed(2)}% · 打卡人数 ${this.fmt(r.checkin)} · 成交订单数 ${this.fmt(r.dealOrders)} · 成交金额(优惠后) ¥${this.fmt(r.gmv)} · 消费金额 ¥${this.fmt(r.consumeAmt)}</span></span>
         <button class="del" onclick="Stores.delData('${Util.esc(r.id)}')">✕</button>
       </div>`).join('') : '<div class="empty sm">还没有录入记录</div>';
     }
@@ -3257,12 +3282,17 @@ const Stores = {
       const n = parseFloat(raw);
       return isNaN(n) ? 0 : n;
     };
+    const exp = num('sdExp'), visit = num('sdVisit'), order = num('sdOrder');
+    const rate = (a, b) => b > 0 ? Math.round(a / b * 10000) / 100 : 0;
     Store.upsert('store_data', {
       id: storeId + '__' + date, storeId, date,
-      exp: num('sdExp'), visit: num('sdVisit'), order: num('sdOrder'),
-      redeem: num('sdRedeem'), gmv: num('sdGmv'), rating: num('sdRating')
+      exp, visit, order,
+      expVisitRate: num('sdExpVisitRate') || rate(visit, exp),
+      visitOrderRate: num('sdVisitOrderRate') || rate(order, visit),
+      checkin: num('sdCheckin'), dealOrders: num('sdDealOrders'),
+      gmv: num('sdGmv'), consumeAmt: num('sdConsumeAmt')
     });
-    ['sdExp','sdVisit','sdOrder','sdRedeem','sdGmv','sdRating'].forEach(id => {
+    ['sdExp','sdVisit','sdExpVisitRate','sdOrder','sdVisitOrderRate','sdCheckin','sdDealOrders','sdGmv','sdConsumeAmt'].forEach(id => {
       const el = document.getElementById(id); if (el) el.value = '';
     });
     UI.toast('已保存 ' + date + ' 的数据');
