@@ -574,10 +574,16 @@ table.tb th{font-weight:500;color:var(--text-dim);font-size:12px}
     <!-- ==== 功能：商品分析 START ==== -->
     <section class="page" id="page-products">
       <div class="page-title">商品分析</div>
-      <div class="page-sub">把套餐数据粘进来，看售卖 / 核销的分布和占比</div>
+      <div class="page-sub">上传或粘贴套餐数据，看售卖 / 核销的分布和占比</div>
 
       <div class="card">
         <h2>📥 导入套餐数据</h2>
+        <div class="row wrap" style="margin-bottom:10px">
+          <button class="btn ghost" onclick="document.getElementById('pkgFile').click()">📄 上传表格（xlsx / csv）</button>
+          <input type="file" id="pkgFile" accept=".xlsx,.xlsm,.csv,.txt" style="display:none" onchange="Products.uploadFile(this)">
+          <span class="muted" id="pkgFileName" style="min-width:0;overflow:hidden;text-overflow:ellipsis"></span>
+        </div>
+        <div id="pkgImport"></div>
         <textarea id="pkgInput" placeholder="每行一个套餐，3-4 列：套餐名称、售卖份数、核销份数、实收金额（可选）
 
 从 Excel 选中单元格直接复制粘贴；CSV 用逗号分隔也行。示例：
@@ -588,7 +594,7 @@ table.tb th{font-weight:500;color:var(--text-dim);font-size:12px}
           <button class="btn" onclick="Products.importData()">导入并分析</button>
           <button class="btn ghost" onclick="Products.clearAll()">清空</button>
         </div>
-        <p class="hint">每次导入会覆盖上一次的套餐数据；第一行是表头也没关系，会自动跳过。</p>
+        <p class="hint">上传表格会自动识别「套餐名称 / 售卖 / 核销 / 实收金额」列，核对后确认导入；也可以直接粘贴文本。每次导入会覆盖上一次的套餐数据；第一行是表头也没关系，会自动跳过。</p>
       </div>
 
       <div class="card wide">
@@ -1601,6 +1607,13 @@ const Analysis = {
 
 /* ==== 功能：商品分析 START ==== */
 const Products = {
+  _pending: null,
+  ALIAS: {
+    name: ['套餐名称', '商品名称', '套餐名', '商品名', '项目名称', '产品名', '品名', '名称', '套餐', '商品', '产品'],
+    sold: ['售卖份数', '售出份数', '销售份数', '售卖数量', '售出数量', '销售数量', '成交份数', '售卖数', '售出数', '销量', '售卖', '售出', '销售', '已售'],
+    redeem: ['核销份数', '已核销份数', '核销数量', '核销数', '已核销', '核销', '使用份数'],
+    amount: ['实收金额', '成交金额', '销售金额', '核销金额', '实收', '收入', '金额', '销售额']
+  },
   fmt(n){ return (+n || 0).toLocaleString('zh-CN'); },
   toNum(s){
     const n = parseFloat(String(s == null ? '' : s).replace(/[^\d.\-]/g, ''));
@@ -1628,6 +1641,100 @@ const Products = {
     });
     return rows;
   },
+  /** 按表头别名识别列，长别名优先，避免「销售金额」被「销售」抢走 */
+  detectColumns(rows){
+    const cands = [];
+    Object.keys(this.ALIAS).forEach(k => this.ALIAS[k].forEach(a => cands.push({ k, a })));
+    cands.sort((x, y) => y.a.length - x.a.length);
+    let best = null;
+    rows.slice(0, 6).forEach((cells, ri) => {
+      const map = {}, used = new Set();
+      cands.forEach(({ k, a }) => {
+        if (map[k] !== undefined) return;
+        const idx = cells.findIndex((c, i) => !used.has(i) && String(c || '').replace(/[\s()（）:：]/g, '').includes(a));
+        if (idx >= 0) { map[k] = idx; used.add(idx); }
+      });
+      const score = (map.name !== undefined ? 2 : 0) + (map.sold !== undefined ? 1 : 0) + (map.redeem !== undefined ? 1 : 0);
+      if (!best || score > best.score) best = { score, ri, map };
+    });
+    return best && best.score >= 3 ? best : null;
+  },
+  parseRows(rows){
+    const raw = (rows || []).map(r => (r || []).map(c => String(c == null ? '' : c).trim()));
+    const det = this.detectColumns(raw);
+    const out = [];
+    for (let i = (det ? det.ri + 1 : 0); i < raw.length; i++) {
+      const cells = raw[i];
+      if (!cells.some(x => x)) continue;
+      if (/合计|总计|汇总|小计/.test(cells.find(x => x) || '')) continue;
+      const name = String(det && det.map.name !== undefined ? cells[det.map.name] : cells[0] || '').trim();
+      const sold = det && det.map.sold !== undefined ? cells[det.map.sold] : cells[1];
+      const redeem = det && det.map.redeem !== undefined ? cells[det.map.redeem] : cells[2];
+      const amount = det && det.map.amount !== undefined ? cells[det.map.amount] : cells[3];
+      if (!name || !this.isNum(sold) || !this.isNum(redeem)) continue;
+      if (/合计|总计|汇总|小计/.test(name)) continue;
+      out.push({
+        name,
+        sold: Math.max(0, this.toNum(sold)),
+        redeem: Math.max(0, this.toNum(redeem)),
+        amount: Math.max(0, this.toNum(amount))
+      });
+    }
+    return out;
+  },
+  async uploadFile(input){
+    const f = input.files && input.files[0]; if (!f) return;
+    const nameEl = document.getElementById('pkgFileName');
+    if (nameEl) nameEl.textContent = f.name;
+    try {
+      const rows = await Files.readTable(f);
+      const items = this.parseRows(rows);
+      if (!items.length) throw new Error('没识别到套餐数据：表里需要有「套餐名称、售卖份数、核销份数」等列，或按这 3-4 列顺序排列');
+      this._pending = items;
+      this.renderImport(f.name);
+      UI.toast(`识别到 ${items.length} 个套餐，核对后点「确认导入」`);
+    } catch (e) {
+      this._pending = null; this.renderImport('');
+      UI.toast(e.message || '表格读取失败');
+    }
+    input.value = '';
+  },
+  renderImport(){
+    const box = document.getElementById('pkgImport'); if (!box) return;
+    const items = this._pending || [];
+    if (!items.length) { box.innerHTML = ''; return; }
+    const tSold = items.reduce((s, r) => s + r.sold, 0);
+    const tRed = items.reduce((s, r) => s + r.redeem, 0);
+    const tAmt = items.reduce((s, r) => s + r.amount, 0);
+    let h = `<div class="imp-box">
+      <div class="sect-title" style="margin-top:0">📋 识别结果：${items.length} 个套餐</div>
+      <div class="muted">售卖合计 ${this.fmt(tSold)} 份 · 核销合计 ${this.fmt(tRed)} 份${tAmt > 0 ? ' · 实收合计 ¥' + this.fmt(tAmt) : ''}</div>
+      <div class="table-wrap" style="margin-top:10px"><table class="tb"><tr><th>套餐</th><th>售卖</th><th>核销</th><th>实收金额</th></tr>
+      ${items.slice(0, 8).map(r => `<tr><td>${Util.esc(r.name)}</td><td>${this.fmt(r.sold)}</td><td>${this.fmt(r.redeem)}</td><td>${r.amount ? '¥' + this.fmt(r.amount) : '—'}</td></tr>`).join('')}
+      </table></div>
+      ${items.length > 8 ? `<div class="hint">只预览前 8 行，共 ${items.length} 个套餐</div>` : ''}
+      <div class="row wrap" style="margin-top:10px">
+        <button class="btn" onclick="Products.confirmImport()">确认导入 ${items.length} 个套餐</button>
+        <button class="btn ghost" onclick="Products.cancelImport()">取消</button>
+      </div>
+    </div>`;
+    box.innerHTML = h;
+  },
+  confirmImport(){
+    const items = this._pending; if (!items) return;
+    Store.list('pkg_rows').forEach(r => Store.softDelete('pkg_rows', r.id));
+    items.forEach(r => Store.upsert('pkg_rows', r));
+    this._pending = null;
+    this.renderImport();
+    const ta = document.getElementById('pkgInput'); if (ta) ta.value = '';
+    const n = document.getElementById('pkgFileName'); if (n) n.textContent = '';
+    this.render();
+    UI.toast(`已导入 ${items.length} 个套餐`);
+  },
+  cancelImport(){
+    this._pending = null; this.renderImport();
+    const n = document.getElementById('pkgFileName'); if (n) n.textContent = '';
+  },
   importData(){
     const ta = document.getElementById('pkgInput');
     const rows = this.parse(ta ? ta.value : '');
@@ -1640,13 +1747,15 @@ const Products = {
   },
   clearAll(){
     Store.list('pkg_rows').forEach(r => Store.softDelete('pkg_rows', r.id));
+    this._pending = null; this.renderImport();
+    const n = document.getElementById('pkgFileName'); if (n) n.textContent = '';
     this.render();
     UI.toast('已清空套餐数据');
   },
   render(){
     const el = document.getElementById('pkgResult'); if (!el) return;
     const rows = Store.list('pkg_rows').sort((a,b) => ((+b.redeem||0) - (+a.redeem||0)) || ((+b.sold||0) - (+a.sold||0)));
-    if (!rows.length) { el.innerHTML = '<div class="empty">还没有数据。把套餐表粘贴到上面，点「导入并分析」就能看到分布和占比。</div>'; return; }
+    if (!rows.length) { el.innerHTML = '<div class="empty">还没有数据。上传套餐表格，或把套餐表粘贴到上面，就能看到分布和占比。</div>'; return; }
     const tSold = rows.reduce((s,r) => s + (+r.sold||0), 0);
     const tRed  = rows.reduce((s,r) => s + (+r.redeem||0), 0);
     const tAmt  = rows.reduce((s,r) => s + (+r.amount||0), 0);
