@@ -326,6 +326,14 @@ table.tb th{font-weight:500;color:var(--text-dim);font-size:12px}
 .cmp-fn .r{font-size:11px;color:var(--text-dim);margin-top:2px}
 .cmp-more{margin-top:8px}
 .cmp-more summary{cursor:pointer;font-size:12.5px;color:var(--text-dim);padding:4px 0}
+.dy-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(146px,1fr));gap:8px;margin-top:10px}
+.dy-kpi{background:#faf6f0;border:1px solid #e7ddd0;border-radius:12px;padding:10px 12px}
+.dy-kpi .v{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.25}
+.dy-kpi .l{font-size:12px;color:var(--text-dim);margin-top:3px}
+.dy-kpi .s{font-size:11.5px;color:var(--text-dim);margin-top:4px}
+.dy-map{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px 10px;margin-top:10px}
+.dy-map label{font-size:12px;color:var(--text-dim);display:flex;align-items:center;gap:6px;min-width:0}
+.dy-map select{flex:1;min-width:0;padding:4px 6px}
 </style>
 </head>
 <body>
@@ -516,6 +524,36 @@ table.tb th{font-weight:500;color:var(--text-dim);font-size:12px}
       </div>
     </section>
     <!-- ==== 功能：门店数据 END ==== -->
+
+    <!-- ==== 功能：抖音来客 START ==== -->
+    <section class="page" id="page-douyin">
+      <div class="page-title">抖音来客</div>
+      <div class="page-sub">按门店独立接入 · 独立环比，绝不与美大 / 点评数据混算</div>
+
+      <div class="card wide">
+        <h2>🎵 选择门店 · 抖音接入状态</h2>
+        <p class="hint" style="margin-top:0;margin-bottom:10px">不是所有门店都做抖音，未接入属于正常状态。导入抖音来客导出表后，该店才显示数据，且只归入本店；美大板块、商品分析与客户周报完全不受影响。</p>
+        <div class="chips" id="dyStores"></div>
+        <div id="dyBoard" style="margin-top:12px"></div>
+      </div>
+
+      <div class="card wide">
+        <h2>📥 导入抖音来客数据</h2>
+        <p class="hint" style="margin-top:0;margin-bottom:10px">只归入上面选中的门店；支持 .xlsx / .xlsm / .csv / .txt / .json 或粘贴 Excel 区域；自动匹配 17 个字段并可逐项调整；表中没有的列留空，不填 0 冒充。</p>
+        <div class="row wrap">
+          <button class="btn ghost" onclick="document.getElementById('dyFile').click()">📄 选择文件</button>
+          <input type="file" id="dyFile" accept=".xlsx,.xlsm,.csv,.txt,.json" style="display:none" onchange="Douyin.uploadFile(this)">
+          <span class="muted" id="dyFileName" style="min-width:0;overflow:hidden;text-overflow:ellipsis"></span>
+        </div>
+        <textarea id="dyPaste" placeholder="也可以直接粘贴 Excel 区域（第一行是表头）…" style="margin-top:10px"></textarea>
+        <div class="row wrap" style="margin-top:10px">
+          <button class="btn" onclick="Douyin.parsePaste()">识别字段并预览</button>
+          <button class="btn ghost" onclick="Douyin.clearData()">清空该店抖音数据</button>
+        </div>
+        <div id="dyImport"></div>
+      </div>
+    </section>
+    <!-- ==== 功能：抖音来客 END ==== -->
 
     <!-- ==== 功能：客户周报 START ==== -->
     <section class="page" id="page-report">
@@ -1257,6 +1295,7 @@ const App = {
     { id:'todo',     icon:'✅', name:'今日待办', onShow: () => Todo.render()      },
     { id:'nodes',    icon:'🗓️', name:'节点日历', onShow: () => Nodes.render()     },
     { id:'stores',   icon:'📊', name:'门店数据', onShow: () => Stores.render()    },
+    { id:'douyin',   icon:'🎵', name:'抖音来客', onShow: () => Douyin.render()    },
     { id:'report',   icon:'📝', name:'客户周报', onShow: () => Report.render()    },
     { id:'analysis', icon:'🏪', name:'门店分析', onShow: () => Analysis.render()  },
     { id:'products', icon:'🍱', name:'商品分析', onShow: () => Products.render()  },
@@ -3625,6 +3664,345 @@ const Stores = {
   delData(id){ Store.softDelete('store_data', id); this.render(); }
 };
 /* ==== 功能：门店数据 END ==== */
+
+
+/* ==== 功能：抖音来客 START ==== */
+const Douyin = {
+  /* 抖音来客常见 17 个字段：表中没有的列留空（null），绝不填 0 冒充 */
+  FIELDS: [
+    { k:'date',      name:'日期',           alias:['日期','统计日期','date','day'] },
+    { k:'exp',       name:'曝光量',         alias:['曝光次数','团购曝光量','商品曝光次数','播放量','曝光量','曝光'] },
+    { k:'visit',     name:'访问量',         alias:['访问次数','团购访问量','商品访问次数','点击量','访问量'] },
+    { k:'orders',    name:'成交订单',       alias:['成交订单数','支付订单数','团购订单数','订单数','成交订单'] },
+    { k:'gmv',       name:'成交金额',       alias:['成交金额(优惠后)','支付金额','团购成交金额','优惠后成交金额','成交金额','成交额'] },
+    { k:'coupons',   name:'成交券数',       alias:['商品成交券数','售出券数','券数','成交券数'] },
+    { k:'redeem',    name:'核销张数',       alias:['核销券数','消费笔数','核销张数','核销数'] },
+    { k:'redeemAmt', name:'核销金额',       alias:['核销金额','消费金额','团购核销金额'] },
+    { k:'refundCnt', name:'退款张数',       alias:['退款券数','退款张数','退款数'] },
+    { k:'refundAmt', name:'退款金额',       alias:['退款金额','商品退款金额'] },
+    { k:'fav',       name:'新增收藏',       alias:['新增收藏人数','收藏人数','新增收藏'] },
+    { k:'checkin',   name:'打卡人数',       alias:['打卡人数','打卡数'] },
+    { k:'live',      name:'直播成交金额',   alias:['直播成交金额','直播间成交额','直播成交额'], opt:true },
+    { k:'video',     name:'短视频成交金额', alias:['短视频成交金额','视频成交金额','达人视频成交'], opt:true },
+    { k:'talent',    name:'达人带货金额',   alias:['达人带货金额','达人成交金额','达人销售额'], opt:true },
+    { k:'comm',      name:'达人佣金',       alias:['达人佣金','佣金金额','服务费'], opt:true },
+    { k:'poi',       name:'POI 访问量',     alias:['POI访问量','门店访问量','到店访问'], opt:true }
+  ],
+  OPT_KEYS: ['live','video','talent','comm','poi'],
+  _state: null, _parsed: null,
+
+  fmt(n){ return (+n || 0).toLocaleString('zh-CN', { maximumFractionDigits: 2 }); },
+  numOrNull(v){
+    const s = String(v == null ? '' : v).replace(/[,，\s¥￥元张人%]/g, '');
+    if (!s || s === '-' || s === '—') return null;
+    const n = parseFloat(s.replace(/[^\d.\-]/g, ''));
+    return isFinite(n) ? n : null;
+  },
+  cfg(){
+    if (!this._state) this._state = { sid:'', preset:'near30', start:'', end:'', expanded:false };
+    const c = this._state;
+    const stores = Store.list('stores', (a,b) => (a._u||0) - (b._u||0));
+    if (!c.sid || !stores.some(s => s.id === c.sid)) c.sid = Stores.chartCfg().sid || (stores[0] && stores[0].id) || '';
+    return c;
+  },
+  pickStore(sid){ const c = this.cfg(); c.sid = sid; c.start = ''; c.end = ''; c.preset = 'near30'; this.render(); },
+  setPreset(p){ const c = this.cfg(); c.preset = p; c.start = ''; c.end = ''; this.render(); },
+  setDate(){
+    const c = this.cfg();
+    const s = document.getElementById('dyStart'), e = document.getElementById('dyEnd');
+    if (s && /^\d{4}-\d{2}-\d{2}$/.test(s.value)) c.start = s.value;
+    if (e && /^\d{4}-\d{2}-\d{2}$/.test(e.value)) c.end = e.value;
+    c.preset = 'custom'; this.render();
+  },
+  toggleExpand(){ const c = this.cfg(); c.expanded = !c.expanded; this.renderBoard(); },
+  recs(sid){
+    const by = {};
+    Store.list('douyin_data').filter(r => r.storeId === sid && r.date).forEach(r => { by[r.date] = r; });
+    return Object.keys(by).sort().map(d => by[d]);
+  },
+  period(recs, c){
+    const dates = recs.map(r => r.date);
+    if (!dates.length) return { cur:[], prev:[], start:'', end:'', prevStart:'', prevEnd:'', days:0 };
+    const anchor = dates[dates.length - 1];
+    let start, end;
+    if (c.preset === 'all') { start = dates[0]; end = anchor; }
+    else if (c.start && c.end && c.start <= c.end) { start = c.start; end = c.end; }
+    else {
+      const n = c.preset === 'near7' ? 7 : c.preset === 'near14' ? 14 : 30;
+      const floor = Stores.shift(anchor, -(n - 1));
+      start = dates.find(d => d >= floor) || floor;   // 从窗口内最早有数据的一天起，不把空日期算进周期
+      end = anchor;
+    }
+    const cur = recs.filter(r => r.date >= start && r.date <= end);
+    const days = Math.max(1, Math.round((new Date(end + 'T00:00:00') - new Date(start + 'T00:00:00')) / 864e5) + 1);
+    const prevStart = Stores.shift(start, -days), prevEnd = Stores.shift(start, -1);
+    const prev = recs.filter(r => r.date >= prevStart && r.date <= prevEnd);
+    return { cur, prev, start, end, prevStart, prevEnd, days };
+  },
+  calc(rows){
+    const t = {};
+    this.FIELDS.forEach(f => {
+      if (f.k === 'date') return;
+      const vs = rows.map(r => r[f.k]).filter(v => v !== null && v !== undefined && isFinite(+v)).map(Number);
+      t[f.k] = vs.length ? vs.reduce((a,b) => a + b, 0) : null;
+    });
+    const pct = (a, b) => (a !== null && b > 0) ? a / b * 100 : null;
+    const base = t.coupons !== null ? t.coupons : t.orders;
+    const rfMode = t.refundCnt !== null ? '张数口径' : '金额口径';
+    return {
+      t, n: rows.length, rfMode,
+      hx: pct(t.redeem, base),
+      rf: t.refundCnt !== null ? pct(t.refundCnt, base) : pct(t.refundAmt, t.gmv),
+      ev: pct(t.visit, t.exp), bp: pct(t.orders, t.visit),
+      aov: (t.gmv !== null && t.orders > 0) ? t.gmv / t.orders : null
+    };
+  },
+  delta(cur, prev, unit){
+    if (cur === null || cur === undefined || prev === null || prev === undefined) return null;
+    if (unit === 'pp') return cur - prev;
+    if (prev > 0) return (cur - prev) / prev * 100;
+    return null;
+  },
+  deltaHtml(d, unit){
+    if (d === null || d === undefined) return '<span class="cmp-flat">—</span>';
+    if (Math.abs(d) <= 0.001) return '<span class="cmp-flat">持平</span>';
+    const cls = d > 0 ? 'cmp-up' : 'cmp-down';
+    return `<span class="${cls}">${d > 0 ? '↑' : '↓'}${unit === 'pp' ? Math.abs(d).toFixed(2) + ' pp' : Math.abs(d).toFixed(1) + '%'}</span>`;
+  },
+  val(kind, v){
+    if (v === null || v === undefined) return '—';
+    if (kind === 'yuan') return '¥' + this.fmt(v);
+    if (kind === 'pct')  return v.toFixed(2) + '%';
+    return this.fmt(v);
+  },
+
+  render(){
+    const stores = Store.list('stores', (a,b) => (a._u||0) - (b._u||0));
+    const c = this.cfg();
+    const bar = document.getElementById('dyStores');
+    if (bar) bar.innerHTML = stores.length ? stores.map(s => {
+      const n = this.recs(s.id).length;
+      return `<button class="chip ${s.id === c.sid ? 'on' : ''}" onclick="Douyin.pickStore('${Util.esc(s.id)}')">${Util.esc(s.name)}<span class="badge ${n ? 'ok' : ''}">${n ? n + ' 天' : '未接入'}</span></button>`;
+    }).join('') : '<div class="empty sm">还没有门店，先在「门店数据」里添加一家。</div>';
+    this.renderBoard();
+    this.renderImport();
+  },
+  renderBoard(){
+    const el = document.getElementById('dyBoard'); if (!el) return;
+    const c = this.cfg();
+    const stores = Store.list('stores');
+    const store = stores.find(s => s.id === c.sid);
+    const recs = this.recs(c.sid);
+    if (!store || !recs.length) {
+      el.innerHTML = `<div class="empty">「${Util.esc(store ? store.name : '当前门店')}」暂未接入抖音数据。<br>不是所有门店都做抖音，未接入属于正常状态；在下面导入抖音来客导出表后就会显示，不与美大 / 点评数据混算。</div>`;
+      return;
+    }
+    const p = this.period(recs, c);
+    const a = this.calc(p.cur), b = p.prev.length ? this.calc(p.prev) : null;
+    const presets = [['near7','近7天'],['near14','近14天'],['near30','近30天'],['all','全量']];
+    const bar = `<div class="cmp-ctl">
+      <span class="sdch-lbl">抖音周期</span>
+      <div class="chips">${presets.map(([k, t]) => `<button class="chip ${c.preset === k ? 'on' : ''}" onclick="Douyin.setPreset('${k}')">${t}</button>`).join('')}</div>
+      <span class="cmp-dates"><input type="date" id="dyStart" value="${p.start}"> ~ <input type="date" id="dyEnd" value="${p.end}"><button class="btn ghost sm" onclick="Douyin.setDate()">对比</button></span>
+    </div>
+    <div class="node-sub">本期 ${p.start} ~ ${p.end}（${p.cur.length} 天） vs 上一等长周期 ${p.prevStart} ~ ${p.prevEnd}（${p.prev.length} 天）${b ? ' · 仅与本店抖音自身对比，涨红跌绿' : ' · 上期暂无数据，不做环比'}</div>`;
+
+    const kpis = [
+      { v:this.val('yuan', a.t.gmv), l:'抖音成交金额', s:b ? '上期 ' + this.deltaHtml(this.delta(a.t.gmv, b.t.gmv, 'pct'), 'pct') : (a.t.gmv !== null ? '日均 ¥' + this.fmt(a.t.gmv / a.n) : '—') },
+      { v:this.val('int', a.t.exp),  l:'曝光量',       s:b ? '上期 ' + this.deltaHtml(this.delta(a.t.exp, b.t.exp, 'pct'), 'pct') : (a.t.exp !== null ? '日均 ' + this.fmt(a.t.exp / a.n) : '—') },
+      { v:this.val('int', a.t.visit),l:'访问量',       s:b ? '上期 ' + this.deltaHtml(this.delta(a.t.visit, b.t.visit, 'pct'), 'pct') : (a.t.visit !== null ? '日均 ' + this.fmt(a.t.visit / a.n) : '—') },
+      { v:this.val('int', a.t.orders),l:'成交订单',    s:b ? '上期 ' + this.deltaHtml(this.delta(a.t.orders, b.t.orders, 'pct'), 'pct') : (a.t.orders !== null ? '日均 ' + this.fmt(a.t.orders / a.n) : '—') },
+      { v:this.val('yuan', a.t.redeemAmt), l:'核销金额', s:b ? '上期 ' + this.deltaHtml(this.delta(a.t.redeemAmt, b.t.redeemAmt, 'pct'), 'pct') : (a.hx !== null ? '核销率 ' + a.hx.toFixed(2) + '%' : '—') },
+      { v:this.val('pct', a.hx), l:'核销率', s:'核销券 ' + this.val('int', a.t.redeem) + ' / 成交券 ' + this.val('int', a.t.coupons !== null ? a.t.coupons : a.t.orders) }
+    ];
+    this.OPT_KEYS.forEach(k => {
+      if ((a.t[k] !== null && a.t[k] > 0) || (b && b.t[k] !== null && b.t[k] > 0)) {
+        const f = this.FIELDS.find(x => x.k === k);
+        kpis.push({ v:this.val(k === 'poi' ? 'int' : 'yuan', a.t[k]), l:f.name,
+          s:b ? '上期 ' + this.deltaHtml(this.delta(a.t[k], b.t[k], 'pct'), 'pct') : '抖音渠道维度' });
+      }
+    });
+    const kpiHtml = `<div class="dy-kpis">${kpis.map(x => `<div class="dy-kpi"><div class="v">${x.v}</div><div class="l">${Util.esc(x.l)}</div><div class="s">${x.s}</div></div>`).join('')}</div>`;
+
+    const cmpRows = [
+      ['成交金额', 'yuan', a.t.gmv, b && b.t.gmv, 'pct'],
+      ['曝光量', 'int', a.t.exp, b && b.t.exp, 'pct'],
+      ['访问量', 'int', a.t.visit, b && b.t.visit, 'pct'],
+      ['成交订单', 'int', a.t.orders, b && b.t.orders, 'pct'],
+      ['核销金额', 'yuan', a.t.redeemAmt, b && b.t.redeemAmt, 'pct'],
+      ['核销率', 'pct', a.hx, b && b.hx, 'pp'],
+      ['退款率（' + a.rfMode + '）', 'pct', a.rf, b && b.rf, 'pp'],
+      ['客单价', 'yuan', a.aov, b && b.aov, 'pct'],
+      ['曝光-访问转化率', 'pct', a.ev, b && b.ev, 'pp'],
+      ['访问-成交转化率', 'pct', a.bp, b && b.bp, 'pp']
+    ];
+    this.OPT_KEYS.forEach(k => {
+      if ((a.t[k] !== null && a.t[k] > 0) || (b && b.t[k] !== null && b.t[k] > 0))
+        cmpRows.push([this.FIELDS.find(x => x.k === k).name, k === 'poi' ? 'int' : 'yuan', a.t[k], b && b.t[k], 'pct']);
+    });
+    const cmpHtml = b ? `<div class="sect-title" style="margin-top:14px">抖音周期环比</div>
+      <div class="table-wrap"><table class="tb cmp-tb"><tr><th>指标</th><th>本期</th><th>上期</th><th>环比</th></tr>
+      ${cmpRows.map(([nm, kind, cur, prev, unit]) => `<tr><td class="nm">${Util.esc(nm)}</td><td>${this.val(kind, cur)}</td><td>${this.val(kind, prev)}</td><td>${this.deltaHtml(this.delta(cur, prev, unit), unit)}</td></tr>`).join('')}
+      </table></div>` : '<div class="hint">上一等长周期还没有抖音数据，暂不做环比。</div>';
+
+    /* 每日真实数值：默认最近 7 天，可展开全量 */
+    const cut = Math.max(0, p.cur.length - 7);
+    const vis = c.expanded ? p.cur : p.cur.slice(cut);
+    const detail = `<div class="sect-title" style="margin-top:14px">抖音每日真实数值</div>
+      <div class="table-wrap"><table class="tb"><tr><th>日期</th><th>曝光量</th><th>访问量</th><th>成交金额</th><th>核销金额</th><th>核销张数</th></tr>
+      ${vis.map(r => `<tr><td>${Util.esc(r.date)}</td><td>${this.val('int', r.exp)}</td><td>${this.val('int', r.visit)}</td><td>${this.val('yuan', r.gmv)}</td><td>${this.val('yuan', r.redeemAmt)}</td><td>${this.val('int', r.redeem)}</td></tr>`).join('')}
+      </table></div>
+      ${cut > 0 ? `<div class="row" style="margin-top:8px"><button class="btn ghost sm" onclick="Douyin.toggleExpand()">${c.expanded ? '收起至最近 7 天' : '展开前 ' + cut + ' 天（' + p.cur[0].date + ' ~ ' + p.cur[cut - 1].date + '）'}</button></div>` : ''}
+      <p class="hint">表中原本没有的列留空显示「—」，不填 0 冒充。</p>`;
+    el.innerHTML = bar + kpiHtml + cmpHtml + detail;
+  },
+
+  /* ── 表格解析 + 字段映射 ── */
+  autoMap(headers){
+    const hs = headers.map(h => Stores.norm(h));
+    const cands = [];
+    this.FIELDS.forEach(f => f.alias.forEach(a => cands.push({ k:f.k, a:Stores.norm(a), len:String(a).length })));
+    cands.sort((x, y) => y.len - x.len);
+    const map = {}, used = new Set();
+    cands.forEach(c => {
+      if (map[c.k] !== undefined || !c.a) return;
+      let idx = hs.findIndex((h, i) => !used.has(i) && h === c.a);
+      if (idx < 0 && c.a.length >= 2) idx = hs.findIndex((h, i) => !used.has(i) && h.includes(c.a));
+      if (idx >= 0) { map[c.k] = idx; used.add(idx); }
+    });
+    return map;
+  },
+  parseTable(rows){
+    let best = null;
+    for (let i = 0; i < Math.min(rows.length, 8); i++) {
+      const headers = (rows[i] || []).map(c => String(c == null ? '' : c).trim());
+      const map = this.autoMap(headers);
+      const score = Object.keys(map).length;
+      if (score >= 2 && (!best || score > best.score)) best = { score, row:i, headers, map };
+    }
+    if (!best) throw new Error('没认出抖音来客表头：第一行请放「日期、曝光量、成交金额」等列名');
+    return { headers: best.headers, map: best.map, bodyRows: rows.slice(best.row + 1), fileName: '' };
+  },
+  buildItems(bodyRows, map){
+    const byDate = {}, warns = [];
+    let skipped = 0;
+    bodyRows.forEach((r, i) => {
+      if (!r || !r.some(c => String(c == null ? '' : c).trim())) return;
+      const date = map.date !== undefined ? Stores.parseDate(r[map.date]) : '';
+      if (!date) { skipped++; return; }
+      const o = { date };
+      let hasNum = false;
+      this.FIELDS.forEach(f => {
+        if (f.k === 'date') return;
+        const idx = map[f.k];
+        const v = idx === undefined ? null : this.numOrNull(r[idx]);
+        o[f.k] = v;
+        if (v !== null) hasNum = true;
+      });
+      if (!hasNum) { skipped++; return; }
+      byDate[date] = o;
+    });
+    const items = Object.keys(byDate).sort().map(d => byDate[d]);
+    if (!items.length) throw new Error('表头认出来了，但没找到可用的日期和数据行');
+    if (skipped) warns.push(`跳过 ${skipped} 行空行或日期认不出的行`);
+    return { items, warns };
+  },
+  setParsed(rows, fileName){
+    this._parsed = this.parseTable(rows);
+    this._parsed.fileName = fileName || '';
+    this.renderImport();
+    const n = Object.keys(this._parsed.map).length;
+    UI.toast(`识别到 ${this._parsed.bodyRows.length} 行、${n} 个字段，核对后可载入`);
+  },
+  async uploadFile(input){
+    const f = input.files && input.files[0]; if (!f) return;
+    const nameEl = document.getElementById('dyFileName');
+    if (nameEl) nameEl.textContent = f.name;
+    try {
+      let rows;
+      if ((f.name || '').toLowerCase().endsWith('.json')) rows = this.jsonRows(Files.decodeText(await f.arrayBuffer()));
+      else rows = await Files.readTable(f);
+      this.setParsed(rows, f.name);
+    } catch (e) {
+      this._parsed = null; this.renderImport();
+      UI.toast(e.message || '抖音表格读取失败');
+    }
+    input.value = '';
+  },
+  jsonRows(text){
+    let j; try { j = JSON.parse(String(text || '').replace(/^\uFEFF/, '')); }
+    catch (e) { throw new Error('JSON 格式不对，读不出来'); }
+    const arr = Array.isArray(j) ? j : (j && Array.isArray(j.data) ? j.data : (j && Array.isArray(j.rows) ? j.rows : null));
+    if (!arr || !arr.length || typeof arr[0] !== 'object') throw new Error('JSON 里没找到记录数组');
+    const headers = [...new Set(arr.flatMap(o => Object.keys(o)))];
+    return [headers, ...arr.map(o => headers.map(h => o[h] == null ? '' : o[h]))];
+  },
+  parsePaste(){
+    const ta = document.getElementById('dyPaste');
+    const txt = ta ? ta.value.trim() : '';
+    if (!txt) return UI.toast('先把 Excel 区域或 CSV 粘进来');
+    try { this.setParsed(Files.parseCSV(txt), '粘贴区域'); }
+    catch (e) { this._parsed = null; this.renderImport(); UI.toast(e.message || '没认出表格'); }
+  },
+  setMap(k, idx){
+    if (!this._parsed) return;
+    const v = +idx;
+    if (isNaN(v) || v < 0) delete this._parsed.map[k];
+    else this._parsed.map[k] = v;
+    this.renderImport();
+  },
+  cancelImport(){
+    this._parsed = null; this.renderImport();
+    const ta = document.getElementById('dyPaste'); if (ta) ta.value = '';
+    const n = document.getElementById('dyFileName'); if (n) n.textContent = '';
+  },
+  renderImport(){
+    const box = document.getElementById('dyImport'); if (!box) return;
+    const p = this._parsed;
+    if (!p) { box.innerHTML = ''; return; }
+    const mapped = Object.keys(p.map).length;
+    const opts = k => `<option value="-1">（不导入）</option>` + p.headers.map((h, i) =>
+      `<option value="${i}" ${p.map[k] === i ? 'selected' : ''}>${Util.esc(h || ('第 ' + (i + 1) + ' 列'))}</option>`).join('');
+    const mapHtml = this.FIELDS.map(f => `<label><span style="min-width:96px">${Util.esc(f.name)}${f.opt ? '（选填）' : ''}</span>
+      <select onchange="Douyin.setMap('${f.k}', this.value)">${opts(f.k)}</select></label>`).join('');
+    let h = `<div class="imp-box">
+      <div class="sect-title" style="margin-top:0">📋 识别结果：${p.bodyRows.length} 行 · 匹配 ${mapped} / ${this.FIELDS.length} 个字段</div>
+      <div class="muted">来源：${Util.esc(p.fileName || '粘贴区域')} · 只归入当前选中的门店；没有对应列的字段留空，不填 0。</div>
+      <div class="dy-map">${mapHtml}</div>
+      <div class="hint">前 3 行预览：${Util.esc(p.bodyRows.slice(0, 3).map(r => r.slice(0, 5).join(' / ')).join('　|　'))}</div>
+      <div class="row wrap" style="margin-top:10px">
+        <button class="btn" onclick="Douyin.confirmImport()">载入到抖音板块</button>
+        <button class="btn ghost" onclick="Douyin.cancelImport()">取消</button>
+      </div>
+    </div>`;
+    box.innerHTML = h;
+  },
+  confirmImport(){
+    if (!this._parsed) return UI.toast('先上传或粘贴表格');
+    const c = this.cfg();
+    const store = Store.list('stores').find(s => s.id === c.sid);
+    if (!store) return UI.toast('先在「门店数据」里添加并选择一家门店');
+    const { items, warns } = this.buildItems(this._parsed.bodyRows, this._parsed.map);
+    items.forEach(it => {
+      const o = { id: c.sid + '__' + it.date, storeId: c.sid, date: it.date };
+      this.FIELDS.forEach(f => { if (f.k !== 'date') o[f.k] = it[f.k]; });
+      Store.upsert('douyin_data', o);
+    });
+    this.cancelImport();
+    this.render();
+    UI.toast(`已载入「${store.name}」${items.length} 天抖音数据${warns.length ? '（' + warns.join('；') + '）' : ''}`);
+  },
+  clearData(){
+    const c = this.cfg();
+    const store = Store.list('stores').find(s => s.id === c.sid);
+    const recs = this.recs(c.sid);
+    if (!recs.length) return UI.toast('该门店还没有抖音数据');
+    Store.list('douyin_data').filter(r => r.storeId === c.sid).forEach(r => Store.softDelete('douyin_data', r.id));
+    this.render();
+    UI.toast(`已清空「${store ? store.name : '该门店'}」的抖音数据（不影响美大板块）`);
+  }
+};
+/* ==== 功能：抖音来客 END ==== */
 
 
 /* ==== 功能：营销节点日历 START ==== */
